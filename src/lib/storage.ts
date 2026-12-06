@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { AgentSessionSnapshot } from './agent/types';
 
 export type Theme = 'research' | 'swiss' | 'amber-crt' | 'midnight-soup' | 'brutalist';
 export type Font = 'research' | 'editorial' | 'raw' | 'modern-art';
@@ -43,10 +44,15 @@ interface MarxivDB extends DBSchema {
       key: string; // e.g., 'notes_count'
       value: number;
   }
+  agentSessions: {
+    key: string;
+    value: AgentSessionSnapshot;
+    indexes: { updatedAt: number; paperIds: string };
+  };
 }
 
 const DB_NAME = 'marxiv-db';
-const DB_VERSION = 3; // Incremented for meta store
+const DB_VERSION = 4;
 
 let dbPromise: Promise<IDBPDatabase<MarxivDB>>;
 
@@ -62,6 +68,11 @@ export function initDB() {
         }
         if (!db.objectStoreNames.contains('meta')) {
             db.createObjectStore('meta');
+        }
+        if (!db.objectStoreNames.contains('agentSessions')) {
+          const store = db.createObjectStore('agentSessions', { keyPath: 'id' });
+          store.createIndex('updatedAt', 'updatedAt');
+          store.createIndex('paperIds', 'paperIds', { multiEntry: true });
         }
       },
     });
@@ -86,6 +97,29 @@ export async function setSetting<K extends keyof SettingsSchema>(key: K, value: 
 export async function getNotesForPaper(paperId: string): Promise<PaperNote | undefined> {
   const db = await initDB();
   return db.get('notes', paperId);
+}
+
+export const getNotesByPaperId = getNotesForPaper;
+
+export async function getAgentSession(id: string): Promise<AgentSessionSnapshot | undefined> {
+  return (await initDB()).get('agentSessions', id);
+}
+
+export async function getAllAgentSessions(): Promise<AgentSessionSnapshot[]> {
+  return (await (await initDB()).getAllFromIndex('agentSessions', 'updatedAt')).reverse();
+}
+
+export async function getAgentSessionsByPaperId(paperId: string): Promise<AgentSessionSnapshot[]> {
+  const sessions = await (await initDB()).getAllFromIndex('agentSessions', 'paperIds', paperId);
+  return sessions.sort((left, right) => right.updatedAt - left.updatedAt);
+}
+
+export async function saveAgentSession(snapshot: AgentSessionSnapshot): Promise<void> {
+  await (await initDB()).put('agentSessions', snapshot);
+}
+
+export async function deleteAgentSession(id: string): Promise<void> {
+  await (await initDB()).delete('agentSessions', id);
 }
 
 export async function getAllNotes(offset: number = 0, limit: number = 20): Promise<{ notes: PaperNote[], total: number }> {
@@ -218,17 +252,16 @@ export async function reorderNotesInPaper(paperId: string, newNotes: Note[]): Pr
 
 
 // Export Helper
-export async function exportStorageData(): Promise<string> {
+export async function exportAllData(): Promise<string> {
   const db = await initDB();
 
   const theme = await getSetting('theme') || 'research';
   const font = await getSetting('font') || 'research';
-  const apiCredentials = await getSetting('apiCredentials') || [];
 
   const settingKeys = await db.getAllKeys('settings');
   const settingValues = await db.getAll('settings');
 
-  const otherSettings: Record<string, any> = {};
+  const otherSettings: Record<string, SettingsSchema[keyof SettingsSchema]> = {};
 
   settingKeys.forEach((key, index) => {
     const k = key as string;
@@ -247,6 +280,7 @@ export async function exportStorageData(): Promise<string> {
       },
       ...otherSettings,
       notes: allNotes,
+      agentSessions: await getAllAgentSessions(),
       meta: {
           notes_count: metaCount
       }
@@ -256,9 +290,34 @@ export async function exportStorageData(): Promise<string> {
 }
 
 // Import Helper
-export async function importStorageData(jsonString: string): Promise<void> {
+type StorageBackup = {
+  personalization?: Partial<Pick<SettingsSchema, 'theme' | 'font'>>;
+  notes?: PaperNote[];
+  agentSessions?: AgentSessionSnapshot[];
+  meta?: unknown;
+} & Record<string, unknown>;
+
+function validateSessionBackup(session: AgentSessionSnapshot): void {
+  if (!session || typeof session.id !== 'string' || !Number.isFinite(session.updatedAt) ||
+      !Array.isArray(session.paperIds) || !session.paperIds.every(id => typeof id === 'string') ||
+      !Array.isArray(session.papers) || !session.papers.every(paper =>
+        paper && typeof paper.shortId === 'string' && typeof paper.title === 'string' &&
+        typeof paper.summary === 'string' && Array.isArray(paper.authors) &&
+        paper.authors.every((author: unknown) => typeof author === 'string')) ||
+      !Array.isArray(session.messages) || !session.messages.every(message =>
+        message && (message.role === 'user' || message.role === 'assistant') && typeof message.content === 'string')) {
+    throw new Error('Invalid agent session backup.');
+  }
+}
+
+export async function importAllData(jsonString: string): Promise<void> {
   try {
-    const data = JSON.parse(jsonString);
+    const data = JSON.parse(jsonString) as StorageBackup;
+    const { personalization, notes: notesData, agentSessions, meta: _meta, ...otherSettings } = data;
+    if (agentSessions !== undefined) {
+      if (!Array.isArray(agentSessions)) throw new Error('Invalid agent session backup.');
+      agentSessions.forEach(validateSessionBackup);
+    }
     const db = await initDB();
 
     // Transaction for Settings
@@ -267,24 +326,17 @@ export async function importStorageData(jsonString: string): Promise<void> {
 
     await storeSettings.clear();
 
-    if (data.personalization) {
-        if (data.personalization.theme) {
-            await storeSettings.put(data.personalization.theme, 'theme');
+    if (personalization) {
+        if (personalization.theme) {
+            await storeSettings.put(personalization.theme, 'theme');
         }
-        if (data.personalization.font) {
-            await storeSettings.put(data.personalization.font, 'font');
+        if (personalization.font) {
+            await storeSettings.put(personalization.font, 'font');
         }
-        delete data.personalization;
     }
 
-    const notesData = data.notes;
-    if (notesData) delete data.notes;
-
-    const metaData = data.meta;
-    if (metaData) delete data.meta;
-
-    for (const [key, value] of Object.entries(data)) {
-        await storeSettings.put(value as any, key);
+    for (const [key, value] of Object.entries(otherSettings)) {
+        await storeSettings.put(value as SettingsSchema[keyof SettingsSchema], key);
     }
 
     await txSettings.done;
@@ -313,8 +365,16 @@ export async function importStorageData(jsonString: string): Promise<void> {
         await txNotes.done;
     }
 
-  } catch (error) {
-    console.error('Failed to import data:', error);
+    if (agentSessions !== undefined) {
+      const tx = db.transaction('agentSessions', 'readwrite');
+      await tx.store.clear();
+      for (const snapshot of agentSessions) await tx.store.put(snapshot);
+      await tx.done;
+    }
+  } catch {
     throw new Error('Invalid data format or import failed');
   }
 }
+
+export const exportStorageData = exportAllData;
+export const importStorageData = importAllData;

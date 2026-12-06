@@ -2,6 +2,30 @@ import { XMLParser } from 'fast-xml-parser';
 
 const API_URL = 'http://export.arxiv.org/api/query';
 
+export function normalizeArxivId(paperId: string): string | null {
+  const id = paperId.trim();
+  return /^(?:\d{4}\.\d{4,5}|[a-z][a-z0-9-]*(?:\.[A-Z]{2})?\/\d{7})(?:v[1-9]\d*)?$/.test(id) ? id : null;
+}
+
+export async function fetchArxivHtml(
+  paperId: string,
+  { signal, fetchImpl }: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
+): Promise<string | null> {
+  signal?.throwIfAborted();
+  const id = normalizeArxivId(paperId);
+  if (!id) return null;
+  if (!fetchImpl && typeof window === 'undefined') throw new Error('Paper HTML must be loaded in the browser.');
+  const response = await (fetchImpl ?? fetch)(`https://arxiv.org/html/${id}`, {
+    signal, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'follow',
+  });
+  signal?.throwIfAborted();
+  if (response.url && new URL(response.url).origin !== 'https://arxiv.org') return null;
+  if (!response.ok || !/^text\/html\s*(?:;|$)/i.test(response.headers.get('content-type') ?? '')) return null;
+  const html = await response.text();
+  signal?.throwIfAborted();
+  return html;
+}
+
 export interface ArxivPaper {
   id: string; // The full ID, e.g. "http://arxiv.org/abs/2103.12345"
   shortId: string; // The short ID, e.g. "2103.12345"
