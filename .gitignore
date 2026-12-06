@@ -55,3 +55,7 @@ coverage/
 
 # Local Netlify folder
 .netlify
+
+# Verification screenshots
+verification/error_adding_note1.png
+verification/error_adding_note2.png
