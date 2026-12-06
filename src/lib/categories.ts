@@ -173,6 +173,10 @@ export const CATEGORY_MAP: Record<string, string> = {
 
 export const DEFAULT_CATEGORY = "math.GM";
 
+export const FEATURED_CATEGORIES: string[] = [
+  "cs.AI", "cs.LG", "cs.CL", "cs.CV", "stat.ML", "math.GM", "hep-th", "quant-ph", "astro-ph.GA", "q-bio.NC",
+];
+
 export const CATEGORY_GROUPS: Record<string, string[]> = {
   "Computer Science": [
     "cs.AI", "cs.AR", "cs.CC", "cs.CE", "cs.CG", "cs.CL", "cs.CR", "cs.CV",

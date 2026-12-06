@@ -23,7 +23,7 @@ This is a modern arXiv browser built with **Astro**, **React**, and **Tailwind C
   - `MarkdownRenderer.tsx`: Renders markdown/LaTeX content.
   - `PaperCard.tsx`: Displays individual paper details.
   - `SearchBar.tsx`: Search interface.
-  - `ThemeSettings.tsx`: Controls for themes and fonts (popup).
+  - `ThemeSettings.tsx`: Light/dark toggle in the header.
 - `src/layouts/`: Astro layouts (e.g., `Layout.astro`).
 - `src/pages/`: Astro file-based routing.
   - `api/`: API endpoints.
@@ -57,10 +57,10 @@ This is a modern arXiv browser built with **Astro**, **React**, and **Tailwind C
 ### 4. Styling (Tailwind CSS)
 - Use utility classes for styling.
 - Utilize the Tailwind v4 configuration in `src/styles/global.css` (using `@theme`).
-- Keep styles consistent with the existing design system (dark mode, typography).
+- Keep styles consistent with the existing design system: neutral light/dark themes, serif for paper titles and reading text (`font-serif`, `font-reading`), Inter for UI, one red accent. Avoid decorative effects (glows, grids, uppercase mono labels).
 
 ### 5. Settings & Configuration
-- **Quick Settings:** The `ThemeSettings` component (popup) is for quick, frequent adjustments (e.g., toggling theme or font).
+- **Quick Settings:** The `ThemeSettings` component (header toggle) is for the most frequent adjustment: light/dark theme.
 - **Advanced Settings:** The `/settings` page (`AdvancedSettings` component) is the home for comprehensive configuration.
   - It should include all available settings, including those in the quick popup.
   - It is the exclusive location for data management tasks (Export/Import of IndexedDB data).

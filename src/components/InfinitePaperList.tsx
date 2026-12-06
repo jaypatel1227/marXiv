@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { ArxivPaper } from "@/lib/arxiv";
 import PaperCard from "./PaperCard";
-import { Loader2 } from "lucide-react";
 
 interface InfinitePaperListProps {
   initialPapers: ArxivPaper[];
@@ -12,6 +11,7 @@ interface InfinitePaperListProps {
 export default function InfinitePaperList({ initialPapers, query, totalResults }: InfinitePaperListProps) {
   const [papers, setPapers] = useState<ArxivPaper[]>(initialPapers);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [hasMore, setHasMore] = useState(initialPapers.length < totalResults);
   const [offset, setOffset] = useState(initialPapers.length);
 
@@ -24,30 +24,25 @@ export default function InfinitePaperList({ initialPapers, query, totalResults }
   }, [initialPapers, query, totalResults]);
 
   useEffect(() => {
+    const target = observerTarget.current;
+    if (!target) return;
     const observer = new IntersectionObserver(
       entries => {
-        if (entries[0].isIntersecting && hasMore && !loading) {
+        if (entries[0].isIntersecting && hasMore && !loading && !failed) {
           loadMorePapers();
         }
       },
-      { threshold: 0.1 }
+      { rootMargin: '400px' }
     );
-
-    if (observerTarget.current) {
-      observer.observe(observerTarget.current);
-    }
-
-    return () => {
-      if (observerTarget.current) {
-        observer.unobserve(observerTarget.current);
-      }
-    };
-  }, [hasMore, loading, offset, query]);
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMore, loading, failed, offset, query]);
 
   const loadMorePapers = async () => {
     setLoading(true);
+    setFailed(false);
     try {
-      const res = await fetch(`/api/search.json?q=${encodeURIComponent(query)}&start=${offset}`);
+      const res = await fetch(`/api/search.json?q=${encodeURIComponent(query)}&start=${offset}&max_results=10`);
       if (!res.ok) throw new Error("Failed to fetch");
       const data = await res.json();
 
@@ -55,47 +50,40 @@ export default function InfinitePaperList({ initialPapers, query, totalResults }
         setPapers(prev => [...prev, ...data.entries]);
         setOffset(prev => prev + data.entries.length);
         if (offset + data.entries.length >= data.totalResults) {
-            setHasMore(false);
+          setHasMore(false);
         }
       } else {
         setHasMore(false);
       }
     } catch (error) {
       console.error(error);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   };
 
+  if (papers.length === 0) {
+    return <p className="py-16 text-center text-muted-foreground">No papers found.</p>;
+  }
+
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    <div>
+      <div>
         {papers.map((paper) => (
           <PaperCard key={paper.id} paper={paper} />
         ))}
       </div>
 
-      {loading && (
-        <div className="flex justify-center py-4">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
-      )}
-
-      {!loading && hasMore && (
-        <div ref={observerTarget} className="h-10 w-full" />
-      )}
-
-      {!hasMore && papers.length > 0 && (
-         <div className="text-center py-8 text-muted-foreground">
-            You've reached the end of the list.
-         </div>
-      )}
-
-      {papers.length === 0 && !loading && (
-          <div className="text-center py-12 text-muted-foreground">
-              No papers found.
-          </div>
-      )}
+      <div ref={observerTarget} className="py-8 text-center text-sm text-muted-foreground" aria-live="polite">
+        {loading && 'Loading more papers…'}
+        {failed && (
+          <button onClick={loadMorePapers} className="underline underline-offset-2 hover:text-foreground">
+            Couldn't load more. Try again
+          </button>
+        )}
+        {!hasMore && !loading && 'End of results'}
+      </div>
     </div>
   );
 }

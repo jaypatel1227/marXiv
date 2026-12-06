@@ -2,12 +2,18 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   getSetting, setSetting,
   exportStorageData, importStorageData,
+  normalizeTheme, normalizeFont,
   type SettingsSchema,
-  type ApiCredential
+  type ApiCredential,
+  type Theme,
+  type Font
 } from '../lib/storage';
 
-export type Theme = 'research' | 'swiss' | 'amber-crt' | 'midnight-soup' | 'brutalist';
-export type Font = 'research' | 'editorial' | 'raw' | 'modern-art';
+export type { Theme, Font };
+
+function systemTheme(): Theme {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
 
 interface StorageState {
   theme: Theme;
@@ -24,15 +30,15 @@ export function useStorage() {
   const [state, setState] = useState<StorageState>(() => {
     if (typeof window !== 'undefined') {
       return {
-        theme: (localStorage.getItem('theme') as Theme) || 'research',
-        font: (localStorage.getItem('font') as Font) || 'research',
+        theme: normalizeTheme(localStorage.getItem('theme')) || systemTheme(),
+        font: normalizeFont(localStorage.getItem('font')) || 'serif',
         apiCredentials: [],
         isLoading: false,
       };
     }
     return {
-      theme: 'research',
-      font: 'research',
+      theme: 'light',
+      font: 'serif',
       apiCredentials: [],
       isLoading: true,
     };
@@ -43,9 +49,9 @@ export function useStorage() {
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const storedTheme = await getSetting<Theme>('theme');
-        const storedFont = await getSetting<Font>('font');
-        const storedApiCredentials = await getSetting<ApiCredential[]>('apiCredentials');
+        const storedTheme = normalizeTheme(await getSetting('theme'));
+        const storedFont = normalizeFont(await getSetting('font'));
+        const storedApiCredentials = await getSetting('apiCredentials');
 
         if (storedTheme) {
             setState(s => {
@@ -83,11 +89,6 @@ export function useStorage() {
   // Helper to apply theme to DOM
   const applyThemeToDOM = useCallback((theme: Theme) => {
     document.documentElement.setAttribute('data-theme', theme);
-    if (theme === 'swiss') {
-      document.documentElement.classList.remove('dark');
-    } else {
-      document.documentElement.classList.add('dark');
-    }
   }, []);
 
   const applyFontToDOM = useCallback((font: Font) => {
@@ -166,9 +167,9 @@ export function useStorage() {
   const importData = useCallback(async (json: string) => {
     await importStorageData(json);
     // Reload state after import
-    const newTheme = await getSetting<Theme>('theme');
-    const newFont = await getSetting<Font>('font');
-    const newCredentials = await getSetting<ApiCredential[]>('apiCredentials');
+    const newTheme = normalizeTheme(await getSetting('theme'));
+    const newFont = normalizeFont(await getSetting('font'));
+    const newCredentials = await getSetting('apiCredentials');
 
     if (newTheme) setTheme(newTheme);
     if (newFont) setFont(newFont);
