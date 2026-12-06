@@ -1,7 +1,22 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
-export type Theme = 'research' | 'swiss' | 'amber-crt' | 'midnight-soup' | 'brutalist';
-export type Font = 'research' | 'editorial' | 'raw' | 'modern-art';
+export type Theme = 'light' | 'dark';
+export type Font = 'serif' | 'sans';
+
+// Values written by the previous UI ('swiss', 'research', ...) are mapped onto the current options.
+export function normalizeTheme(value: unknown): Theme | undefined {
+  if (value === 'light' || value === 'dark') return value;
+  if (value === 'swiss') return 'light';
+  if (typeof value === 'string' && value) return 'dark';
+  return undefined;
+}
+
+export function normalizeFont(value: unknown): Font | undefined {
+  if (value === 'serif' || value === 'sans') return value;
+  if (value === 'editorial') return 'serif';
+  if (typeof value === 'string' && value) return 'sans';
+  return undefined;
+}
 
 export type ApiProvider = 'openrouter';
 
@@ -15,6 +30,38 @@ export interface SettingsSchema {
   theme: Theme;
   font: Font;
   apiCredentials: ApiCredential[];
+  readPapers: string[];
+  readingShelf: Record<string, ShelfEntry>;
+  streamSources: StreamSource[];
+  streamMatch: StreamMatch;
+  arxivEndpoint: string;
+}
+
+export type StreamMatch = 'any' | 'all';
+
+export type StreamSourceKind = 'category' | 'keyword' | 'title' | 'abstract' | 'author' | 'query';
+
+export interface StreamSource {
+  kind: StreamSourceKind;
+  value: string;
+  exclude?: boolean;
+  addedAt: number;
+}
+
+export type ShelfStatus = 'queued' | 'reading' | 'done';
+
+// Keyed by arXiv id without version; enough metadata to render the shelf offline.
+export interface ShelfEntry {
+  status: ShelfStatus;
+  title: string;
+  authors: string[];
+  category: string;
+  shortId: string;
+  sectionsRead: string[];
+  sectionCount?: number;
+  lastSection?: string; // label of the section most recently marked read, e.g. "4 Experimental Setup"
+  addedAt: number;
+  updatedAt: number;
 }
 
 export interface Note {
@@ -221,8 +268,8 @@ export async function reorderNotesInPaper(paperId: string, newNotes: Note[]): Pr
 export async function exportStorageData(): Promise<string> {
   const db = await initDB();
 
-  const theme = await getSetting('theme') || 'research';
-  const font = await getSetting('font') || 'research';
+  const theme = normalizeTheme(await getSetting('theme')) || 'light';
+  const font = normalizeFont(await getSetting('font')) || 'serif';
   const apiCredentials = await getSetting('apiCredentials') || [];
 
   const settingKeys = await db.getAllKeys('settings');
@@ -268,11 +315,13 @@ export async function importStorageData(jsonString: string): Promise<void> {
     await storeSettings.clear();
 
     if (data.personalization) {
-        if (data.personalization.theme) {
-            await storeSettings.put(data.personalization.theme, 'theme');
+        const theme = normalizeTheme(data.personalization.theme);
+        const font = normalizeFont(data.personalization.font);
+        if (theme) {
+            await storeSettings.put(theme, 'theme');
         }
-        if (data.personalization.font) {
-            await storeSettings.put(data.personalization.font, 'font');
+        if (font) {
+            await storeSettings.put(font, 'font');
         }
         delete data.personalization;
     }

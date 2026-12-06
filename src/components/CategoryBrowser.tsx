@@ -1,128 +1,62 @@
-import React, { useState, useTransition, useMemo, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Search } from 'lucide-react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { CATEGORY_GROUPS, CATEGORY_MAP } from '../lib/categories';
-import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from "@/components/ui/input";
 
 export default function CategoryBrowser() {
     const [query, setQuery] = useState('');
-    const [activeFilter, setActiveFilter] = useState('');
-    const [isPending, startTransition] = useTransition();
+    const filter = useDeferredValue(query);
 
-    // Debounce effect: update activeFilter when query changes after a delay
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            startTransition(() => {
-                setActiveFilter(query);
-            });
-        }, 300);
-
-        return () => clearTimeout(timer);
-    }, [query]);
-
-    // Derived state for the main list (filtered by activeFilter)
-    const filteredGroups = useMemo(() => {
-        const q = activeFilter.toLowerCase().trim();
-        if (!q) return Object.entries(CATEGORY_GROUPS);
-
+    const groups = useMemo(() => {
+        const q = filter.toLowerCase().trim();
         return Object.entries(CATEGORY_GROUPS)
-            .map(([groupName, ids]) => {
-                const filteredIds = ids.filter(id => {
-                    const name = CATEGORY_MAP[id];
-                    const searchStr = `${name.toLowerCase()} ${id.toLowerCase()}`;
-                    return searchStr.includes(q);
-                });
-                return [groupName, filteredIds] as [string, string[]];
-            })
-            .filter(([_, ids]) => ids.length > 0);
-    }, [activeFilter]);
-
-    const handleSearch = (e: React.FormEvent) => {
-        e.preventDefault();
-        // Force immediate update on submit
-        startTransition(() => {
-            setActiveFilter(query);
-        });
-    };
+            .map(([groupName, ids]) => [
+                groupName,
+                q ? ids.filter(id => `${CATEGORY_MAP[id]} ${id}`.toLowerCase().includes(q)) : ids,
+            ] as const)
+            .filter(([, ids]) => ids.length > 0);
+    }, [filter]);
 
     return (
-        <div className="space-y-12">
-            {/* Header & Search Section */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-border pb-6">
+        <div>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground">All Categories</h1>
-                    <p className="text-muted-foreground text-lg mt-2">Browse papers by subject domain</p>
+                    <h1 className="text-3xl sm:text-4xl font-medium tracking-[-0.025em]">Categories</h1>
+                    <p className="mt-1 text-muted-foreground">Browse any category. Add the ones you want to follow to your stream.</p>
                 </div>
-
-                <div className="relative w-full md:w-[400px] z-10">
-                    <form onSubmit={handleSearch} className="w-full">
-                         <div className="relative w-full group">
-                             <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                             <Input
-                                type="search"
-                                placeholder="Filter categories..."
-                                className="pl-10 h-10 bg-background focus-visible:ring-1 focus-visible:ring-primary focus-visible:border-primary transition-colors"
-                                value={query}
-                                onChange={(e) => setQuery(e.target.value)}
-                             />
-                         </div>
-                    </form>
-                </div>
+                <Input
+                    type="search"
+                    aria-label="Filter categories"
+                    placeholder="Filter, e.g. “learning” or “hep”"
+                    className="sm:w-72"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                />
             </div>
 
-            {/* Content List */}
-            <motion.div
-                layout
-                className="space-y-12"
-            >
-                <AnimatePresence mode='popLayout'>
-                    {filteredGroups.map(([groupName, categoryIds]) => (
-                        <motion.section
-                            layout
-                            key={groupName}
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.95 }}
-                            transition={{ duration: 0.3 }}
-                        >
-                            <motion.h2 layout className="text-2xl font-display font-semibold mb-6 flex items-center gap-2 text-primary">
-                                {groupName}
-                            </motion.h2>
-                            <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {categoryIds.map(id => (
-                                    <motion.div
-                                        layout
-                                        key={id}
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        exit={{ opacity: 0 }}
-                                    >
-                                        <a href={`/search?q=cat:${id}`} className="block h-full group">
-                                            <Card className="h-full bg-card/50 hover:bg-card hover:border-primary transition-all group-hover:shadow-md">
-                                                <CardHeader>
-                                                    <CardTitle className="group-hover:text-primary transition-colors text-lg">{CATEGORY_MAP[id]}</CardTitle>
-                                                    <CardDescription className="font-mono text-xs uppercase tracking-widest text-muted-foreground/70">{id}</CardDescription>
-                                                </CardHeader>
-                                            </Card>
-                                        </a>
-                                    </motion.div>
-                                ))}
-                            </motion.div>
-                        </motion.section>
-                    ))}
-                </AnimatePresence>
+            <div className="mt-10 space-y-10">
+                {groups.map(([groupName, ids]) => (
+                    <section key={groupName} aria-labelledby={`group-${groupName}`}>
+                        <h2 id={`group-${groupName}`} className="border-b border-border pb-2 text-xl font-medium tracking-[-0.01em]">
+                            {groupName}
+                            <span className="ml-2 font-sans text-sm font-normal text-muted-foreground">{ids.length}</span>
+                        </h2>
+                        <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8">
+                            {ids.map(id => (
+                                <li key={id}>
+                                    <a href={`/discover?cat=${encodeURIComponent(id)}`} className="group flex items-baseline gap-3 py-1.5 text-sm">
+                                        <span className="w-28 shrink-0 text-muted-foreground tabular">{id}</span>
+                                        <span className="group-hover:underline underline-offset-2">{CATEGORY_MAP[id]}</span>
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                ))}
 
-                {filteredGroups.length === 0 && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        className="text-center py-12 text-muted-foreground"
-                    >
-                        No categories found matching "{activeFilter}"
-                    </motion.div>
+                {groups.length === 0 && (
+                    <p className="py-12 text-center text-muted-foreground">No categories match “{filter}”.</p>
                 )}
-            </motion.div>
+            </div>
         </div>
     );
 }

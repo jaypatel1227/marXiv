@@ -23,11 +23,11 @@ Astro (server-rendered on Netlify), React, and Tailwind CSS v4. Use Bun only: `b
 
 - IndexedDB is the source of truth. Use `localStorage` only as a synchronous cache for theme and font to avoid a flash of unstyled content.
 - Use `useStorage` and `useNotes` in the UI rather than calling IndexedDB directly.
-- Keep quick theme and font controls in the popup, and keep all settings and data management on `/settings`. Update import and export whenever the storage schema changes.
+- Keep the quick light/dark toggle in the header, and keep all settings and data management on `/settings`. Update import and export whenever the storage schema changes.
 
 ## Design
 
-Keep the interface plain and reading-first. No terminal or cyber styling.
+Keep the interface plain and reading-first. No terminal or cyber styling. Neutral light/dark themes, serif for paper titles and reading text (`font-serif`, `font-reading`), Inter for UI, one red accent.
 
 ## Workflow
 
