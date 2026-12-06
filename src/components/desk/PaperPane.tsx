@@ -52,7 +52,7 @@ const MODES: [PaneMode, string, string][] = [['overview', 'Overview', 'a'], ['pa
 export default function PaperPane(props: PaperPaneProps) {
   const { paper, mode, onModeChange, anchor, onOpenAnchor, html, htmlLoading, entry, onStatus, onToggleSection, copied, onCopyBibtex, notesInputRef } = props;
   if (!paper) {
-    return <section className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading paper…</section>;
+    return <section aria-hidden className="flex-1" />;
   }
 
   const base = paper.shortId.replace(/v\d+$/, '');

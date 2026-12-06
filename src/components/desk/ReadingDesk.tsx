@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ArxivPaper, PaperSection } from '@/lib/arxiv';
 import { getAllNotes, type PaperNote, type ShelfStatus } from '@/lib/storage';
 import { baseId, useReadPapers } from '@/hooks/use-read-papers';
@@ -8,7 +8,7 @@ import { matchSource, sourceLabel } from '@/lib/stream';
 import type { StreamSource } from '@/lib/storage';
 import { usePaperHtml } from '@/hooks/use-paper-html';
 import { useStorage } from '@/hooks/use-storage';
-import { cn, formatDate } from '@/lib/utils';
+import { cn, dayLabel, formatDate } from '@/lib/utils';
 import MarkdownRenderer from '../MarkdownRenderer';
 import PaperPane, { bibtex, pdfUrl, type PaneMode } from './PaperPane';
 import { STATUS_LABEL, ShelfCard, StreamCard } from './PaperCards';
@@ -244,10 +244,10 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-[400px] shrink-0 flex-col">
         <div className="px-4 pt-4 pb-3">
-          <DeskHeader source={source} unseenCount={unseenCount} readingCount={readingCount} total={total} loaded={papers.length} />
+          <DeskHeader source={source} readingCount={readingCount} />
 
           <div role="tablist" className="mt-3 flex items-center gap-0.5 rounded-full bg-surface p-1 text-sm ring-1 ring-border">
-            <TabButton active={tab === 'stream'} onClick={() => setTab('stream')} label="Stream" count={papers.length} />
+            <TabButton active={tab === 'stream'} onClick={() => setTab('stream')} label="Stream" />
             <TabButton active={tab === 'shelf'} onClick={() => setTab('shelf')} label="Shelf" count={shelfCount} />
             <TabButton active={tab === 'notes'} onClick={() => setTab('notes')} label="Notes" count={annotated.length} />
             {tab === 'stream' && (
@@ -265,9 +265,13 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
         <div ref={listRef} role="listbox" aria-label="Papers" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-3">
           {tab === 'stream' && (
             <>
-              {streamRows.map((paper) => {
+              {streamRows.map((paper, i) => {
                 const notes = notesByPaper.get(baseId(paper.shortId));
+                const day = dayLabel(paper.published);
+                const newDay = i === 0 || dayLabel(streamRows[i - 1].published) !== day;
                 return (
+                  <Fragment key={paper.shortId}>
+                  {newDay && <p role="presentation" className="px-2 pt-3 pb-1 text-xs text-muted-foreground first:pt-0">{day}</p>}
                   <StreamCard
                     key={paper.shortId}
                     paper={paper}
@@ -280,12 +284,13 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
                     figure={paper.shortId === selectedId ? html?.figures[0] : undefined}
                     onSelect={() => setSelectedId(paper.shortId)}
                   />
+                  </Fragment>
                 );
               })}
               <div ref={sentinelRef} className="px-4 py-5 text-center text-xs text-muted-foreground">
-                {loading ? 'Loading more…' : failed ? (
-                  <button onClick={loadMore} className="underline underline-offset-2 hover:text-foreground">Couldn’t load more. Retry</button>
-                ) : !hasMore ? 'End of list' : null}
+                {loading ? 'Loading earlier papers…' : failed ? (
+                  <button onClick={loadMore} className="underline underline-offset-2 hover:text-foreground">arXiv didn’t respond. Retry</button>
+                ) : !hasMore ? 'That’s everything.' : papers.length ? 'Back to ' + dayLabel(papers[papers.length - 1].published) + '. Scroll for earlier papers.' : null}
               </div>
             </>
           )}
@@ -365,7 +370,7 @@ function Empty({ children }: { children: React.ReactNode }) {
   return <div className="px-6 py-12 text-center text-sm leading-relaxed text-muted-foreground">{children}</div>;
 }
 
-function TabButton({ active, onClick, label, count }: { active: boolean; onClick: () => void; label: string; count: number }) {
+function TabButton({ active, onClick, label, count }: { active: boolean; onClick: () => void; label: string; count?: number }) {
   return (
     <button
       role="tab"
@@ -373,7 +378,7 @@ function TabButton({ active, onClick, label, count }: { active: boolean; onClick
       onClick={onClick}
       className={cn('rounded-full px-3 py-1 transition-colors', active ? 'bg-foreground font-medium text-background' : 'text-muted-foreground hover:text-foreground')}
     >
-      {label} <span className="text-xs tabular opacity-60">{count}</span>
+      {label}{count !== undefined && <span className="text-xs tabular opacity-60"> {count}</span>}
     </button>
   );
 }

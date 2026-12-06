@@ -24,7 +24,8 @@ export const GET: APIRoute = async ({ request }) => {
     }
     return new Response(JSON.stringify(data), {
       status: 200,
-      headers: { 'Content-Type': 'application/json' },
+      // Browser-only cache: repeat queries skip arXiv without any shared (CDN) copy of the query.
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=300' },
     });
   } catch (error) {
     return new Response(JSON.stringify({ error: 'Internal Server Error' }), {
