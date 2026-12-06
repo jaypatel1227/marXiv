@@ -33,13 +33,17 @@ export interface SettingsSchema {
   readPapers: string[];
   readingShelf: Record<string, ShelfEntry>;
   streamSources: StreamSource[];
+  streamMatch: StreamMatch;
 }
 
-export type StreamSourceKind = 'category' | 'keyword' | 'author' | 'query';
+export type StreamMatch = 'any' | 'all';
+
+export type StreamSourceKind = 'category' | 'keyword' | 'title' | 'abstract' | 'author' | 'query';
 
 export interface StreamSource {
   kind: StreamSourceKind;
   value: string;
+  exclude?: boolean;
   addedAt: number;
 }
 

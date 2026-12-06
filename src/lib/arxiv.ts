@@ -26,6 +26,8 @@ export interface ArxivResponse {
   startIndex: number;
   itemsPerPage: number;
   entries: ArxivPaper[];
+  /** HTTP status from arXiv when it refused the request (e.g. 429 rate limit). */
+  upstreamStatus?: number;
 }
 
 const parser = new XMLParser({
@@ -145,7 +147,7 @@ export async function searchPapers(query: string, start = 0, maxResults = 10, ra
     const response = await fetch(`${API_URL}?${params.toString()}`);
     if (!response.ok) {
         console.error(`arXiv API error: ${response.status} ${response.statusText}`);
-        return { totalResults: 0, startIndex: start, itemsPerPage: maxResults, entries: [] };
+        return { totalResults: 0, startIndex: start, itemsPerPage: maxResults, entries: [], upstreamStatus: response.status };
     }
 
     const xml = await response.text();

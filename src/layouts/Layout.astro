@@ -14,7 +14,7 @@ const { title, description = 'A reading desk for arXiv.', fullBleed = false } = 
 const { pathname } = Astro.url;
 
 const nav = [
-	{ href: '/', label: 'Your stream', active: pathname === '/' },
+	{ href: '/', label: 'Your stream', active: pathname === '/' || pathname === '/stream' },
 	{ href: '/discover', label: 'Discover', active: pathname.startsWith('/discover') || pathname === '/search' },
 	{ href: '/settings', label: 'Settings', active: pathname.startsWith('/settings') },
 ];
