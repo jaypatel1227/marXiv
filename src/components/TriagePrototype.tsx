@@ -67,7 +67,41 @@ export default function TriagePrototype({ initialView = 'deck' }: { initialView?
   function navigate(next: View) { setView(next); setQuery(''); setTopic('All topics'); window.history.replaceState({}, '', next === 'settings' ? '/settings' : next === 'deck' ? '/' : `/?view=${next}`); }
   useEffect(() => { const requested = new URLSearchParams(window.location.search).get('view'); if (requested === 'shelf' || requested === 'notes') setView(requested); }, []);
   useEffect(() => {
+    const titles: Record<View, string> = { deck: 'The deck', shelf: 'Your shelf', notes: 'Your notes', settings: 'Your space' };
+    document.title = `${titles[view]} · marXiv`;
+  }, [view]);
+  useEffect(() => {
+    if (!selected && !help && !appearance) return;
+    const panel = document.querySelector<HTMLElement>(help ? '.shortcuts-modal' : selected ? '.paper-drawer' : '.appearance-popover');
+    if (!panel) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const backgrounds = document.querySelectorAll<HTMLElement>('.app-sidebar, .app-workspace');
+    backgrounds.forEach(element => { element.inert = Boolean(selected || help); });
+    panel.tabIndex = -1;
+    panel.focus({ preventScroll: true });
+    const trapTab = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const controls = Array.from(panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]')).filter(element => element.offsetParent !== null);
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first) { event.preventDefault(); return; }
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || document.activeElement === panel)) { event.preventDefault(); first.focus(); }
+    };
+    const containFocus = (event: FocusEvent) => { if (event.target instanceof Node && !panel.contains(event.target)) panel.focus({ preventScroll: true }); };
+    document.addEventListener('keydown', trapTab, true);
+    document.addEventListener('focusin', containFocus);
+    return () => {
+      document.removeEventListener('keydown', trapTab, true);
+      document.removeEventListener('focusin', containFocus);
+      backgrounds.forEach(element => { element.inert = false; });
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, [selected, help, appearance]);
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Never consume browser/system shortcuts such as Ctrl+R or Cmd+S.
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
       if (event.key === 'Escape') { setSelected(null); setHelp(false); setAppearance(false); return; }
       if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable]')) return;
       if (event.key === '/') { event.preventDefault(); searchRef.current?.focus(); }
