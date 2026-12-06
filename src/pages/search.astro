@@ -29,7 +29,7 @@ const selected = Astro.url.searchParams.get('p') ?? undefined;
 <Layout title={q ? `${q} · Search · marXiv` : 'Search · marXiv'}>
     <div class="mx-auto max-w-3xl px-5 py-10">
             <>
-                <h1 class="font-serif text-3xl font-semibold tracking-tight">Search arXiv</h1>
+                <h1 class="text-3xl font-medium tracking-[-0.025em]">Search arXiv</h1>
                 <SearchBar client:load size="lg" autoFocus className="mt-6" />
                 <dl class="mt-8 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
                     <dt class="text-muted-foreground">Author</dt><dd><code>au:hinton</code></dd>

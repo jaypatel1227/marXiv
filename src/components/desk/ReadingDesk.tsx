@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import type { ArxivPaper, PaperSection } from '@/lib/arxiv';
-import { CATEGORY_GROUPS, CATEGORY_MAP } from '@/lib/categories';
 import { getAllNotes, type PaperNote, type ShelfStatus } from '@/lib/storage';
 import { baseId, useReadPapers } from '@/hooks/use-read-papers';
 import { useShelf } from '@/hooks/use-shelf';
+import DeskHeader from './DeskHeader';
+import { matchSource, sourceLabel } from '@/lib/stream';
+import type { StreamSource } from '@/lib/storage';
 import { usePaperHtml } from '@/hooks/use-paper-html';
 import { useStorage } from '@/hooks/use-storage';
 import { cn, formatDate } from '@/lib/utils';
@@ -13,7 +14,7 @@ import PaperPane, { bibtex, pdfUrl, type PaneMode } from './PaperPane';
 import { STATUS_LABEL, ShelfCard, StreamCard } from './PaperCards';
 import ShortcutsDialog, { Kbd } from './ShortcutsDialog';
 
-export type DeskSource = { kind: 'category'; id: string } | { kind: 'search'; query: string };
+export type DeskSource = { kind: 'category'; id: string } | { kind: 'search'; query: string } | { kind: 'stream'; sources: StreamSource[] };
 
 interface ReadingDeskProps {
   source: DeskSource;
@@ -85,7 +86,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
     setLoading(true);
     setFailed(false);
     try {
-      const res = await fetch(`/api/search.json?q=${encodeURIComponent(query)}&start=${papers.length}&max_results=${PAGE_SIZE}`);
+      const res = await fetch(`/api/search.json?q=${encodeURIComponent(query)}&start=${papers.length}&max_results=${PAGE_SIZE}${source.kind === 'stream' ? '&raw=1' : ''}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: { entries: ArxivPaper[]; totalResults: number } = await res.json();
       setPapers((prev) => {
@@ -93,13 +94,19 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
         return [...prev, ...data.entries.filter((p) => !seen.has(p.shortId))];
       });
       setTotal(data.entries.length ? data.totalResults : papers.length);
+      setSelectedId((id) => id ?? data.entries[0]?.shortId);
     } catch (e) {
       console.error(e);
       setFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [loading, papers.length, query]);
+  }, [loading, papers.length, query, source.kind]);
+
+  useEffect(() => {
+    if (initialPapers.length === 0) loadMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const target = sentinelRef.current;
@@ -218,6 +225,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
         case '1': setTab('stream'); break;
         case '2': setTab('shelf'); break;
         case '3': setTab('notes'); break;
+        case 'c': if (source.kind !== 'search') { e.preventDefault(); document.getElementById('category-picker')?.click(); } break;
         case '/': e.preventDefault(); document.getElementById('global-search')?.focus(); break;
         case 't': setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); break;
         case '?': setShowHelp((v) => !v); break;
@@ -236,32 +244,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-[400px] shrink-0 flex-col">
         <div className="px-4 pt-4 pb-3">
-          {source.kind === 'category' ? (
-            <label className="relative block">
-              <span className="sr-only">Category</span>
-              <select
-                value={source.id}
-                onChange={(e) => { window.location.href = `/?cat=${encodeURIComponent(e.target.value)}`; }}
-                className="w-full cursor-pointer appearance-none truncate bg-transparent pr-6 text-[22px] font-medium tracking-[-0.02em] focus:outline-none"
-              >
-                {Object.entries(CATEGORY_GROUPS).map(([group, categoryIds]) => (
-                  <optgroup key={group} label={group}>
-                    {categoryIds.map((id) => <option key={id} value={id}>{CATEGORY_MAP[id]}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            </label>
-          ) : (
-            <h1 className="truncate text-[22px] font-medium tracking-[-0.02em]">“{source.query}”</h1>
-          )}
-          <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-muted-foreground/70 tabular">
-            {unseenCount} new · {readingCount} in progress
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground tabular">
-            {source.kind === 'category' && <><span className="font-mono">{source.id}</span> · </>}
-            {total.toLocaleString('en-US')} papers on arXiv · {papers.length} loaded
-          </p>
+          <DeskHeader source={source} unseenCount={unseenCount} readingCount={readingCount} total={total} loaded={papers.length} />
 
           <div role="tablist" className="mt-3 flex items-center gap-0.5 rounded-full bg-surface p-1 text-sm ring-1 ring-border">
             <TabButton active={tab === 'stream'} onClick={() => setTab('stream')} label="Stream" count={papers.length} />
@@ -288,6 +271,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
                   <StreamCard
                     key={paper.shortId}
                     paper={paper}
+                    tag={source.kind === 'stream' ? (() => { const s = matchSource(paper, source.sources); return s && 'via ' + sourceLabel(s); })() : source.kind === 'category' && paper.category !== source.id ? 'cross-list' : undefined}
                     selected={paper.shortId === selectedId}
                     read={isRead(paper.shortId)}
                     noteCount={notes?.count ?? 0}

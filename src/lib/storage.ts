@@ -32,6 +32,15 @@ export interface SettingsSchema {
   apiCredentials: ApiCredential[];
   readPapers: string[];
   readingShelf: Record<string, ShelfEntry>;
+  streamSources: StreamSource[];
+}
+
+export type StreamSourceKind = 'category' | 'keyword' | 'author' | 'query';
+
+export interface StreamSource {
+  kind: StreamSourceKind;
+  value: string;
+  addedAt: number;
 }
 
 export type ShelfStatus = 'queued' | 'reading' | 'done';

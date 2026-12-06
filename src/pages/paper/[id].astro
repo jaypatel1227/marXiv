@@ -19,13 +19,15 @@ if (!paper) {
      return Astro.redirect('/404');
 }
 
+return Astro.redirect(`/discover?cat=${encodeURIComponent(paper.category)}&p=${encodeURIComponent(paper.shortId)}`);
+
 const updated = paper.updated && paper.updated.slice(0, 10) !== paper.published.slice(0, 10);
 ---
 
 <Layout title={`${paper.title} · marXiv`} description={paper.summary.slice(0, 160)}>
     <article class="mx-auto max-w-3xl px-5 py-10">
         <div class="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground tabular">
-            <a href={`/?cat=${encodeURIComponent(paper.category)}`} class="font-medium text-accent hover:underline underline-offset-2">
+            <a href={`/discover?cat=${encodeURIComponent(paper.category)}`} class="font-medium text-accent hover:underline underline-offset-2">
                 {CATEGORY_MAP[paper.category] ?? paper.category}
             </a>
             <span aria-hidden="true">·</span>

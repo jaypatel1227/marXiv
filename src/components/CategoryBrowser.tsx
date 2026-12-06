@@ -20,8 +20,8 @@ export default function CategoryBrowser() {
         <div>
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div>
-                    <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight">Categories</h1>
-                    <p className="mt-1 text-muted-foreground">Pick a subject to see its latest submissions.</p>
+                    <h1 className="text-3xl sm:text-4xl font-medium tracking-[-0.025em]">Categories</h1>
+                    <p className="mt-1 text-muted-foreground">Browse any category. Add the ones you want to follow to your stream.</p>
                 </div>
                 <Input
                     type="search"
@@ -36,14 +36,14 @@ export default function CategoryBrowser() {
             <div className="mt-10 space-y-10">
                 {groups.map(([groupName, ids]) => (
                     <section key={groupName} aria-labelledby={`group-${groupName}`}>
-                        <h2 id={`group-${groupName}`} className="border-b border-border pb-2 font-serif text-xl font-semibold">
+                        <h2 id={`group-${groupName}`} className="border-b border-border pb-2 text-xl font-medium tracking-[-0.01em]">
                             {groupName}
                             <span className="ml-2 font-sans text-sm font-normal text-muted-foreground">{ids.length}</span>
                         </h2>
                         <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8">
                             {ids.map(id => (
                                 <li key={id}>
-                                    <a href={`/?cat=${encodeURIComponent(id)}`} className="group flex items-baseline gap-3 py-1.5 text-sm">
+                                    <a href={`/discover?cat=${encodeURIComponent(id)}`} className="group flex items-baseline gap-3 py-1.5 text-sm">
                                         <span className="w-28 shrink-0 text-muted-foreground tabular">{id}</span>
                                         <span className="group-hover:underline underline-offset-2">{CATEGORY_MAP[id]}</span>
                                     </a>

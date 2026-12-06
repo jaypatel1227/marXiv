@@ -65,7 +65,7 @@ export default function PaperPane(props: PaperPaneProps) {
     <section aria-label="Selected paper" className="my-3 mr-3 flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface ring-1 ring-border">
       <header className="shrink-0 border-b border-border px-6 pt-4 pb-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular">
-          <a href={`/?cat=${encodeURIComponent(paper.category)}`} className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 font-medium text-foreground">
+          <a href={`/discover?cat=${encodeURIComponent(paper.category)}`} className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 font-medium text-foreground">
             <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: color }} />
             {CATEGORY_MAP[paper.category] ?? paper.category}
           </a>

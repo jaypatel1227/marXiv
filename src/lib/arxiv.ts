@@ -11,6 +11,7 @@ export interface ArxivPaper {
   published: string;
   updated: string;
   category: string;
+  categories: string[];
   links: {
     rel: string;
     href: string;
@@ -71,6 +72,8 @@ function parseEntry(entry: any): ArxivPaper {
         category = catRaw['@_term'];
     }
 
+    const categories = (Array.isArray(catRaw) ? catRaw : catRaw ? [catRaw] : []).map((c: { '@_term': string }) => c['@_term']);
+
     // Title and Summary cleanup
     // Sometimes they contain newlines
     const title = typeof entry.title === 'string' ? entry.title : entry.title['#text'] || '';
@@ -85,6 +88,7 @@ function parseEntry(entry: any): ArxivPaper {
       published: entry.published,
       updated: entry.updated,
       category,
+      categories,
       links,
       pdfLink,
     };
@@ -126,8 +130,9 @@ function formatQuery(query: string): string {
   return result.join(' ');
 }
 
-export async function searchPapers(query: string, start = 0, maxResults = 10): Promise<ArxivResponse> {
-  const formattedQuery = formatQuery(query);
+// raw: query is already in arXiv API syntax (used for composed streams).
+export async function searchPapers(query: string, start = 0, maxResults = 10, raw = false): Promise<ArxivResponse> {
+  const formattedQuery = raw ? query : formatQuery(query);
   const params = new URLSearchParams({
     search_query: formattedQuery,
     start: start.toString(),

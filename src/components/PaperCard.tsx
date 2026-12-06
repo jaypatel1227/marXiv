@@ -14,7 +14,7 @@ export default function PaperCard({ paper }: PaperCardProps) {
     <article className="py-6 border-b border-border last:border-b-0">
       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular">
         <a
-          href={`/?cat=${encodeURIComponent(paper.category)}`}
+          href={`/discover?cat=${encodeURIComponent(paper.category)}`}
           className="font-medium text-accent hover:underline underline-offset-2"
           title={CATEGORY_MAP[paper.category]}
         >

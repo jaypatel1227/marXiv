@@ -15,7 +15,7 @@ export const GET: APIRoute = async ({ request }) => {
   }
 
   try {
-    const data = await searchPapers(q, start, max_results);
+    const data = await searchPapers(q, start, Math.min(max_results, 50), url.searchParams.get('raw') === '1');
     return new Response(JSON.stringify(data), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },

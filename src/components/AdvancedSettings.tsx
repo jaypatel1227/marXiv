@@ -22,7 +22,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: {
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-input p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full bg-muted p-1">
       {options.map((o) => (
         <button
           key={o.id}
@@ -30,7 +30,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: {
           aria-checked={value === o.id}
           onClick={() => onChange(o.id)}
           className={cn(
-            'rounded px-3 py-1.5 text-sm transition-colors',
+            'rounded-full px-3 py-1 text-sm transition-colors',
             o.className,
             value === o.id ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
           )}
@@ -103,13 +103,13 @@ export default function AdvancedSettings() {
 
   return (
     <div>
-      <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight">Settings</h1>
+      <h1 className="text-3xl sm:text-4xl font-medium tracking-[-0.025em]">Settings</h1>
       <p className="mt-1 text-muted-foreground">
         Your settings, notes and API keys are stored only in this browser and are never sent to the marXiv server.
       </p>
 
       <section className="mt-10" aria-labelledby="appearance">
-        <h2 id="appearance" className="font-serif text-xl font-semibold">Appearance</h2>
+        <h2 id="appearance" className="text-xl font-medium tracking-[-0.01em]">Appearance</h2>
         <div className="mt-2">
           <Row title="Theme" description="Light or dark interface.">
             <Segmented label="Theme" value={theme} options={themes} onChange={setTheme} />
@@ -126,7 +126,7 @@ export default function AdvancedSettings() {
       </section>
 
       <section className="mt-10" aria-labelledby="api-keys">
-        <h2 id="api-keys" className="font-serif text-xl font-semibold">API keys</h2>
+        <h2 id="api-keys" className="text-xl font-medium tracking-[-0.01em]">API keys</h2>
         <div className="mt-4 space-y-2">
           <div className="flex items-baseline justify-between">
             <label htmlFor="openrouter-key" className="text-sm font-medium">OpenRouter</label>
@@ -154,7 +154,7 @@ export default function AdvancedSettings() {
       </section>
 
       <section className="mt-10" aria-labelledby="data">
-        <h2 id="data" className="font-serif text-xl font-semibold">Your data</h2>
+        <h2 id="data" className="text-xl font-medium tracking-[-0.01em]">Your data</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Back up your settings and notes to a JSON file, or restore from one. Importing replaces what is stored now.
         </p>

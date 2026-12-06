@@ -1,23 +1,8 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import ReadingDesk from '../components/desk/ReadingDesk';
-import { searchPapers } from '../lib/arxiv';
-import { DEFAULT_CATEGORY, CATEGORY_MAP } from '../lib/categories';
-
-const requested = Astro.url.searchParams.get('cat');
-const category = requested && CATEGORY_MAP[requested] ? requested : DEFAULT_CATEGORY;
-const query = `cat:${category}`;
-const { entries, totalResults } = await searchPapers(query, 0, 25);
-const selected = Astro.url.searchParams.get('p') ?? undefined;
+import HomeDesk from '../components/desk/HomeDesk';
 ---
 
-<Layout title={`${CATEGORY_MAP[category]} · marXiv`} fullBleed>
-	<ReadingDesk
-		client:load
-		source={{ kind: 'category', id: category }}
-		query={query}
-		initialPapers={entries}
-		totalResults={totalResults}
-		initialSelectedId={selected}
-	/>
+<Layout title="Your stream · marXiv" fullBleed>
+	<HomeDesk client:only="react" />
 </Layout>

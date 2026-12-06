@@ -8,7 +8,7 @@ import ProgressBar from './ProgressBar';
 
 const titleComponents = { p: 'span' as const };
 
-export const STATUS_LABEL: Record<ShelfStatus, string> = { queued: 'Queued', reading: 'Reading', done: 'Finished' };
+export const STATUS_LABEL: Record<ShelfStatus, string> = { queued: 'Set aside', reading: 'Reading', done: 'Finished' };
 
 export function progressLine(entry: ShelfEntry): string {
   if (entry.status === 'done') return 'Finished';
@@ -34,8 +34,9 @@ function CardShell({ id, selected, onSelect, children }: { id: string; selected:
   );
 }
 
-export function StreamCard({ paper, selected, read, noteCount, lastNote, entry, figure, onSelect }: {
+export function StreamCard({ paper, selected, read, noteCount, lastNote, entry, figure, tag, onSelect }: {
   figure?: PaperFigure;
+  tag?: string;
   paper: ArxivPaper;
   selected: boolean;
   read: boolean;
@@ -52,6 +53,7 @@ export function StreamCard({ paper, selected, read, noteCount, lastNote, entry, 
         <span className="font-medium">{paper.category}</span>
         <span className="font-mono">{paper.shortId.replace(/v\d+$/, '')}</span>
         <span>{formatDate(paper.published)}</span>
+        {tag && <span className="truncate">{tag}</span>}
         <span className="ml-auto flex items-center gap-2">
           {entry && <span className={cn('rounded-full px-2 text-[10px] leading-4', selected ? 'bg-anchor-foreground/15' : 'bg-muted text-foreground/80')}>{STATUS_LABEL[entry.status]}</span>}
           {!read && <span className={cn('h-1.5 w-1.5 rounded-full', selected ? 'bg-anchor-foreground' : 'bg-foreground')} title="New" />}

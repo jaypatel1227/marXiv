@@ -1,0 +1,33 @@
+---
+import Layout from '../layouts/Layout.astro';
+import ReadingDesk from '../components/desk/ReadingDesk';
+import CategoryBrowser from '../components/CategoryBrowser';
+import { searchPapers, type ArxivPaper } from '../lib/arxiv';
+import { CATEGORY_MAP } from '../lib/categories';
+
+const requested = Astro.url.searchParams.get('cat');
+const category = requested && CATEGORY_MAP[requested] ? requested : undefined;
+const query = category ? `cat:${category}` : '';
+let entries: ArxivPaper[] = [];
+let totalResults = 0;
+if (category) {
+	try {
+		({ entries, totalResults } = await searchPapers(query, 0, 25));
+	} catch (e) {
+		console.error(e);
+	}
+}
+const selected = Astro.url.searchParams.get('p') ?? undefined;
+---
+
+{category ? (
+<Layout title={`${CATEGORY_MAP[category]} · Discover · marXiv`} fullBleed>
+	<ReadingDesk client:load source={{ kind: 'category', id: category }} query={query} initialPapers={entries} totalResults={totalResults} initialSelectedId={selected} />
+</Layout>
+) : (
+<Layout title="Discover · marXiv">
+	<div class="mx-auto max-w-5xl px-5 py-10">
+		<CategoryBrowser client:load />
+	</div>
+</Layout>
+)}
