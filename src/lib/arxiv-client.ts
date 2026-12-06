@@ -3,8 +3,13 @@ import { getSetting, initDB } from './storage';
 
 const REQUEST_INTERVAL_MS = 3000;
 const MAX_CACHE_ENTRIES = 100;
+const MAX_CACHE_CHARS = 1_000_000;
+const CACHE_KEY = 'marxiv-arxiv-responses-v1';
+const CACHE_DIGEST = /^[0-9a-f]{64}$/;
 const PACING_KEY = 'arxiv-next-request';
 export const ARXIV_PAGE_SIZE = 25;
+
+type CacheStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 type Pacing = {
   read: () => Promise<number | undefined>;
@@ -34,13 +39,60 @@ export function createArxivClient({
   now = Date.now,
   wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
   pacing = undefined as Pacing | undefined,
+  getCacheStorage = undefined as (() => CacheStorage) | undefined,
 } = {}) {
   type Result = ArxivResponse | ArxivPaper | null;
-  const cache = new Map<string, { value: Result; expires: number }>();
+  type CacheEntry = { value: Result; expires: number };
+  const cache = new Map<string, CacheEntry>();
+  let cacheStorage: CacheStorage | undefined;
+  let cacheLoaded = false;
   const pending = new Map<string, { promise: Promise<Result>; signals: Set<AbortSignal | undefined> }>();
   let queue = Promise.resolve();
   let nextRequest = 0;
   let cooldown = 0;
+
+  async function cacheKey(key: string): Promise<string> {
+    const subtle = globalThis.crypto?.subtle;
+    if (!cacheLoaded) {
+      cacheLoaded = true;
+      try {
+        cacheStorage = subtle ? getCacheStorage?.() : undefined;
+        const saved = cacheStorage?.getItem(CACHE_KEY);
+        if (saved && saved.length <= MAX_CACHE_CHARS) {
+          const entries: [string, CacheEntry][] = JSON.parse(saved);
+          for (const [digest, entry] of entries.slice(-MAX_CACHE_ENTRIES)) {
+            if (CACHE_DIGEST.test(digest) && entry.expires > now()) cache.set(digest, entry);
+          }
+        }
+      } catch {
+        cache.clear();
+      }
+    }
+    if (!cacheStorage || !subtle) return key;
+
+    // Keep query text and custom endpoint URLs out of the persisted cache.
+    const digest = await subtle.digest('SHA-256', new TextEncoder().encode(key)).catch(() => undefined);
+    return digest ? Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('') : key;
+  }
+
+  function persistCache() {
+    if (!cacheStorage) return;
+    try {
+      const entries: string[] = [];
+      let chars = 2;
+      for (const [key, entry] of [...cache].reverse()) {
+        if (!CACHE_DIGEST.test(key) || entry.expires <= now()) continue;
+        const serialized = JSON.stringify([key, entry]);
+        const size = serialized.length + (entries.length ? 1 : 0);
+        if (chars + size > MAX_CACHE_CHARS) continue;
+        entries.push(serialized);
+        chars += size;
+      }
+      cacheStorage.setItem(CACHE_KEY, `[${entries.reverse().join(',')}]`);
+    } catch {
+      // Storage can be blocked or full; keep using the in-memory cache.
+    }
+  }
 
   async function queuedFetch(url: string, needed: () => boolean): Promise<Response> {
     const send = () => sendWhenReady(url, needed);
@@ -75,8 +127,8 @@ export function createArxivClient({
     signal?: AbortSignal,
   ): Promise<T> {
     const endpoint = normalizeArxivEndpoint(await getEndpoint().catch(() => undefined));
+    const key = await cacheKey(`${endpoint ?? ''}?${params}`);
     if (signal?.aborted) throw new DOMException('Request is no longer needed', 'AbortError');
-    const key = `${endpoint ?? ''}?${params}`;
     const cached = cache.get(key);
     if (cached && cached.expires > now()) return cached.value as T;
     const existing = pending.get(key);
@@ -109,6 +161,7 @@ export function createArxivClient({
       cache.set(key, { value, expires: now() + ARXIV_CACHE_SECONDS * 1000 });
       const oldest = cache.keys().next().value;
       if (cache.size > MAX_CACHE_ENTRIES && oldest !== undefined) cache.delete(oldest);
+      persistCache();
       return value;
     }).finally(() => pending.delete(key));
     queue = promise.then(() => {}, () => {});
@@ -131,6 +184,7 @@ export function createArxivClient({
 }
 
 export const arxivClient = createArxivClient({
+  getCacheStorage: () => window.sessionStorage,
   pacing: {
     read: async () => (await initDB()).get('meta', PACING_KEY),
     write: async (deadline) => (await initDB()).put('meta', deadline, PACING_KEY),

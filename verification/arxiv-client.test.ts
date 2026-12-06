@@ -46,6 +46,75 @@ test('shares concurrent count and page reads, caches successful results, and exp
   assert.equal(requests.length, 3);
 });
 
+test('reuses session-cached arXiv results after navigation and expires them after five minutes', async () => {
+  const saved = new Map<string, string>();
+  let time = 0;
+  let requests = 0;
+  const navigate = (endpoint?: string) => createArxivClient({
+    getEndpoint: async () => endpoint,
+    now: () => time,
+    request: async (url) => {
+      ++requests;
+      return url.startsWith('/') ? Response.json(feed) : new Response(atom);
+    },
+    getCacheStorage: () => ({
+      getItem: (key) => saved.get(key) ?? null,
+      setItem: (key, value) => { saved.set(key, value); },
+    }),
+  });
+
+  const category = 'cat:cs.AI';
+  const customEndpoint = 'https://api.example.com/custom-arxiv';
+  const first = navigate();
+  await Promise.all([first.search(category, 0, 25), first.search(category, 0, 25)]);
+  assert.equal(requests, 1);
+
+  time = 80_000;
+  assert.deepEqual(await navigate().search(category, 0, 25), feed);
+  assert.equal(requests, 1);
+  assert.deepEqual(await navigate(customEndpoint).search(category, 0, 25), feed);
+  assert.equal(requests, 2);
+  assert(![...saved.values()].join('').includes('cs.AI'));
+  assert(![...saved.values()].join('').includes(customEndpoint));
+
+  time = 300_000;
+  await navigate().search(category, 0, 25);
+  assert.equal(requests, 3);
+});
+
+test('bounds persisted cache size without preventing oversized results from being read', async () => {
+  let saved = '';
+  let time = 0;
+  const client = createArxivClient({
+    getEndpoint: async () => undefined,
+    now: () => time,
+    wait: async (ms) => { time += ms; },
+    request: async () => Response.json(feed),
+    getCacheStorage: () => ({
+      getItem: () => saved,
+      setItem: (_key, value) => { saved = value; },
+    }),
+  });
+  for (let offset = 0; offset <= 100; offset++) {
+    await client.search('cat:cs.AI', offset, 25);
+  }
+  assert.equal(JSON.parse(saved).length, 100);
+
+  const largeFeed = { ...feed, entries: [{ summary: 'x'.repeat(1_000_000) }] };
+  const next = createArxivClient({
+    getEndpoint: async () => undefined,
+    now: () => time,
+    request: async () => Response.json(largeFeed),
+    getCacheStorage: () => ({
+      getItem: () => saved,
+      setItem: (_key, value) => { saved = value; },
+    }),
+  });
+  assert.deepEqual(await next.search('cat:cs.LG', 0, 25), largeFeed);
+  assert(saved.length <= 1_000_000);
+  assert.equal(JSON.parse(saved).length, 99);
+});
+
 test('honors Retry-After and exponential cooldown without retrying automatically', async () => {
   let attempts = 0;
   const { client, requests } = setup(() => {
