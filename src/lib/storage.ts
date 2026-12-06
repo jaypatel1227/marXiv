@@ -31,6 +31,23 @@ export interface SettingsSchema {
   font: Font;
   apiCredentials: ApiCredential[];
   readPapers: string[];
+  readingShelf: Record<string, ShelfEntry>;
+}
+
+export type ShelfStatus = 'queued' | 'reading' | 'done';
+
+// Keyed by arXiv id without version; enough metadata to render the shelf offline.
+export interface ShelfEntry {
+  status: ShelfStatus;
+  title: string;
+  authors: string[];
+  category: string;
+  shortId: string;
+  sectionsRead: string[];
+  sectionCount?: number;
+  lastSection?: string; // label of the section most recently marked read, e.g. "4 Experimental Setup"
+  addedAt: number;
+  updatedAt: number;
 }
 
 export interface Note {

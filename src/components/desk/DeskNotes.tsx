@@ -24,9 +24,9 @@ export default function DeskNotes({ paperId, paperTitle, inputRef }: DeskNotesPr
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex flex-col pb-4">
       <div className="flex items-baseline justify-between px-4 pt-4">
-        <h2 className="text-sm font-semibold">
+        <h2 className="text-sm font-medium">
           Notes{notes.length > 0 && <span className="ml-1.5 font-normal text-muted-foreground">{notes.length}</span>}
         </h2>
         <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -55,7 +55,7 @@ export default function DeskNotes({ paperId, paperTitle, inputRef }: DeskNotesPr
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <div className="px-4 pt-4">
         {!isLoading && notes.length === 0 && (
           <p className="text-sm text-muted-foreground">No notes yet. Press <kbd className="font-mono">n</kbd> to start one.</p>
         )}

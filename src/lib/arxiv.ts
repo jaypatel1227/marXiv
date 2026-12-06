@@ -205,3 +205,72 @@ export async function getPaperById(id: string): Promise<ArxivPaper | null> {
         return null;
     }
 }
+
+
+export interface PaperSection {
+  id: string;
+  number: string;
+  title: string;
+}
+
+export interface PaperFigure {
+  id: string;
+  label: string;
+  src: string;
+  caption: string;
+}
+
+export interface PaperHtml {
+  url: string;
+  sections: PaperSection[];
+  figures: PaperFigure[];
+  tableCount: number;
+}
+
+const htmlCache = new Map<string, Promise<PaperHtml | null>>();
+
+// Browser only: arxiv.org/html allows cross-origin reads, so this never touches the marXiv server.
+export function getPaperHtml(shortId: string): Promise<PaperHtml | null> {
+  let pending = htmlCache.get(shortId);
+  if (!pending) {
+    pending = fetchPaperHtml(shortId).catch((e) => {
+      console.error('Failed to load arXiv HTML:', e);
+      htmlCache.delete(shortId);
+      return null;
+    });
+    htmlCache.set(shortId, pending);
+  }
+  return pending;
+}
+
+async function fetchPaperHtml(shortId: string): Promise<PaperHtml | null> {
+  const res = await fetch(`https://arxiv.org/html/${encodeURIComponent(shortId)}`);
+  if (!res.ok) return null;
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+  if (!doc.querySelector('article.ltx_document')) return null;
+  const base = res.url;
+  const clean = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+
+  const sections = [...doc.querySelectorAll<HTMLElement>('article.ltx_document > section.ltx_section')].flatMap((section) => {
+    const heading = section.querySelector('h2');
+    if (!section.id || !heading) return [];
+    const number = clean(heading.querySelector('.ltx_tag')?.textContent);
+    const title = clean(heading.textContent).replace(number, '').trim();
+    return title ? [{ id: section.id, number, title }] : [];
+  });
+
+  const figures = [...doc.querySelectorAll<HTMLElement>('figure.ltx_figure')]
+    .filter((figure) => !figure.parentElement?.closest('figure.ltx_figure'))
+    .flatMap((figure) => {
+      // Some LaTeXML output puts the graphic just before a caption-only <figure>.
+      const img = figure.querySelector('img') ?? figure.previousElementSibling?.querySelector('img');
+      const src = img?.getAttribute('src');
+      if (!figure.id || !src) return [];
+      const caption = figure.querySelector(':scope > figcaption');
+      const label = clean(caption?.querySelector('.ltx_tag')?.textContent).replace(/:$/, '');
+      const text = clean(caption?.textContent).replace(/^[^:]*:\s*/, '');
+      return [{ id: figure.id, label: label || 'Figure', src: new URL(src, base).href, caption: text }];
+    });
+
+  return { url: base, sections, figures, tableCount: doc.querySelectorAll('figure.ltx_table').length };
+}

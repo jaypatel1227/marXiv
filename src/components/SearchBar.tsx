@@ -31,12 +31,12 @@ export default function SearchBar({ initialQuery = '', className, size = 'defaul
         placeholder="Search arXiv: au:hinton, ti:diffusion…"
         aria-label="Search arXiv"
         className={cn(
-          'w-full rounded-md border border-input bg-background text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40',
+          'w-full rounded-full border border-border bg-surface text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40',
           size === 'lg' ? 'h-12 pl-11 pr-4 text-base' : 'h-8 pl-9 pr-9'
         )}
       />
       {size === 'default' && (
-        <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border px-1.5 font-mono text-[10px] text-muted-foreground">/</kbd>
+        <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border px-1.5 font-mono text-[10px] text-muted-foreground">Ctrl K</kbd>
       )}
     </form>
   );

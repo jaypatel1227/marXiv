@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, StickyNote } from 'lucide-react';
-import type { ArxivPaper } from '@/lib/arxiv';
-import { CATEGORY_GROUPS, CATEGORY_MAP, categoryColor } from '@/lib/categories';
-import { getAllNotes, type PaperNote } from '@/lib/storage';
-import { useReadPapers } from '@/hooks/use-read-papers';
+import { ChevronDown } from 'lucide-react';
+import type { ArxivPaper, PaperSection } from '@/lib/arxiv';
+import { CATEGORY_GROUPS, CATEGORY_MAP } from '@/lib/categories';
+import { getAllNotes, type PaperNote, type ShelfStatus } from '@/lib/storage';
+import { baseId, useReadPapers } from '@/hooks/use-read-papers';
+import { useShelf } from '@/hooks/use-shelf';
+import { usePaperHtml } from '@/hooks/use-paper-html';
 import { useStorage } from '@/hooks/use-storage';
-import { cn, formatAuthors, formatDate } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import MarkdownRenderer from '../MarkdownRenderer';
 import PaperPane, { bibtex, pdfUrl, type PaneMode } from './PaperPane';
+import { STATUS_LABEL, ShelfCard, StreamCard } from './PaperCards';
 import ShortcutsDialog, { Kbd } from './ShortcutsDialog';
 
 export type DeskSource = { kind: 'category'; id: string } | { kind: 'search'; query: string };
@@ -20,10 +23,11 @@ interface ReadingDeskProps {
   initialSelectedId?: string;
 }
 
-type Tab = 'stream' | 'annotated';
+type Tab = 'stream' | 'shelf' | 'notes';
 
 const PAGE_SIZE = 25;
 const NOTES_EVENT = 'marxiv-notes-update';
+const SHELF_ORDER: ShelfStatus[] = ['reading', 'queued', 'done'];
 const titleComponents = { p: 'span' as const };
 
 export default function ReadingDesk({ source, query, initialPapers, totalResults, initialSelectedId }: ReadingDeskProps) {
@@ -33,14 +37,16 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | undefined>(initialSelectedId ?? initialPapers[0]?.shortId);
-  const [mode, setMode] = useState<PaneMode>('abstract');
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [mode, setMode] = useState<PaneMode>('overview');
+  const [anchor, setAnchor] = useState<string>();
+  const [unseenOnly, setUnseenOnly] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [annotated, setAnnotated] = useState<PaperNote[]>([]);
   const [fetched, setFetched] = useState<Record<string, ArxivPaper>>({});
   const [copied, setCopied] = useState(false);
 
   const { isRead, markRead, toggleRead } = useReadPapers();
+  const { shelf, get: shelfEntry, setStatus, toggleSection, recordSectionCount } = useShelf();
   const { setTheme } = useStorage();
   const listRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -64,7 +70,15 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
     return () => window.removeEventListener(NOTES_EVENT, loadAnnotated);
   }, [loadAnnotated]);
 
-  const noteCounts = useMemo(() => new Map(annotated.map((p) => [p.paperId, p.notes.length])), [annotated]);
+  const notesByPaper = useMemo(() => new Map(annotated.map((p) => {
+    const latest = [...p.notes].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    return [baseId(p.paperId), { count: p.notes.length, latest: latest?.content }];
+  })), [annotated]);
+
+  const shelfGroups = useMemo(() => {
+    const entries = Object.values(shelf).sort((a, b) => b.updatedAt - a.updatedAt);
+    return SHELF_ORDER.map((status) => [status, entries.filter((e) => e.status === status)] as const).filter(([, list]) => list.length);
+  }, [shelf]);
 
   const loadMore = useCallback(async () => {
     if (loading) return;
@@ -99,13 +113,14 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
   }, [hasMore, failed, loadMore, tab]);
 
   const streamRows = useMemo(
-    () => (unreadOnly ? papers.filter((p) => !isRead(p.shortId) || p.shortId === selectedId) : papers),
-    [papers, unreadOnly, isRead, selectedId]
+    () => (unseenOnly ? papers.filter((p) => !isRead(p.shortId) || p.shortId === selectedId) : papers),
+    [papers, unseenOnly, isRead, selectedId]
   );
-  const ids = useMemo(
-    () => (tab === 'stream' ? streamRows.map((p) => p.shortId) : annotated.map((p) => p.paperId)),
-    [tab, streamRows, annotated]
-  );
+  const ids = useMemo(() => {
+    if (tab === 'stream') return streamRows.map((p) => p.shortId);
+    if (tab === 'shelf') return shelfGroups.flatMap(([, list]) => list.map((e) => e.shortId));
+    return annotated.map((p) => p.paperId);
+  }, [tab, streamRows, shelfGroups, annotated]);
 
   useEffect(() => {
     if (ids.length && (!selectedId || !ids.includes(selectedId))) setSelectedId(ids[0]);
@@ -114,6 +129,8 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
   }, [tab, ids.length]);
 
   const selectedPaper = selectedId ? papers.find((p) => p.shortId === selectedId) ?? fetched[selectedId] : undefined;
+  const { html, loading: htmlLoading } = usePaperHtml(selectedId);
+  const selectedEntry = selectedId ? shelfEntry(selectedId) : undefined;
 
   useEffect(() => {
     if (!selectedId || selectedPaper) return;
@@ -126,7 +143,13 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
   }, [selectedId, selectedPaper]);
 
   useEffect(() => {
+    if (selectedPaper && html) recordSectionCount(selectedPaper, html.sections.length);
+  }, [selectedPaper, html, recordSectionCount]);
+
+  useEffect(() => {
     if (!selectedId) return;
+    setAnchor(undefined);
+    setMode((m) => (m === 'paper' ? 'overview' : m));
     const url = new URL(window.location.href);
     url.searchParams.set('p', selectedId);
     window.history.replaceState(null, '', url);
@@ -151,8 +174,27 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
     }).catch(console.error);
   }, [selectedPaper]);
 
+  const changeStatus = useCallback((status: ShelfStatus | undefined) => {
+    if (selectedPaper) setStatus(selectedPaper, status);
+  }, [selectedPaper, setStatus]);
+
+  const toggleStatus = useCallback((status: ShelfStatus) => {
+    changeStatus(selectedEntry?.status === status ? undefined : status);
+  }, [changeStatus, selectedEntry]);
+
+  const openAnchor = useCallback((id: string) => {
+    if (!html) return;
+    setAnchor(id);
+    setMode('paper');
+  }, [html]);
+
+  const onToggleSection = useCallback((section: PaperSection) => {
+    if (selectedPaper && html) toggleSection(selectedPaper, section, html.sections.length);
+  }, [selectedPaper, html, toggleSection]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); document.getElementById('global-search')?.focus(); return; }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement;
       if (target.closest('input, textarea, select, [contenteditable="true"]')) {
@@ -162,16 +204,20 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
       switch (e.key) {
         case 'j': case 'ArrowDown': e.preventDefault(); move(1); break;
         case 'k': case 'ArrowUp': e.preventDefault(); move(-1); break;
-        case 'a': setMode('abstract'); break;
+        case 'a': setMode('overview'); break;
+        case 'h': if (html) { setAnchor(undefined); setMode('paper'); } break;
         case 'p': setMode('pdf'); break;
-        case 'Enter': if (target.tagName !== 'BUTTON' && target.tagName !== 'A') setMode((m) => (m === 'pdf' ? 'abstract' : 'pdf')); break;
         case 'o': if (selectedPaper) window.open(pdfUrl(selectedPaper), '_blank', 'noopener'); break;
+        case 'q': toggleStatus('queued'); break;
+        case 'r': toggleStatus('reading'); break;
+        case 'd': toggleStatus('done'); break;
         case 'n': e.preventDefault(); notesInputRef.current?.focus(); break;
         case 'm': if (selectedId) toggleRead(selectedId); break;
-        case 'u': setUnreadOnly((v) => !v); break;
+        case 'u': setUnseenOnly((v) => !v); break;
         case 'b': copyBibtex(); break;
         case '1': setTab('stream'); break;
-        case '2': setTab('annotated'); break;
+        case '2': setTab('shelf'); break;
+        case '3': setTab('notes'); break;
         case '/': e.preventDefault(); document.getElementById('global-search')?.focus(); break;
         case 't': setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); break;
         case '?': setShowHelp((v) => !v); break;
@@ -180,21 +226,23 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [move, selectedId, selectedPaper, toggleRead, copyBibtex, setTheme]);
+  }, [move, html, selectedId, selectedPaper, toggleRead, toggleStatus, copyBibtex, setTheme]);
 
-  const unreadCount = papers.filter((p) => !isRead(p.shortId)).length;
+  const unseenCount = papers.filter((p) => !isRead(p.shortId)).length;
+  const shelfCount = Object.keys(shelf).length;
+  const readingCount = Object.values(shelf).filter((e) => e.status === 'reading').length;
 
   return (
     <div className="flex min-h-0 flex-1">
-      <aside className="flex w-[400px] shrink-0 flex-col border-r border-border bg-surface">
-        <div className="border-b border-border px-4 pt-3 pb-2.5">
+      <aside className="flex w-[400px] shrink-0 flex-col">
+        <div className="px-4 pt-4 pb-3">
           {source.kind === 'category' ? (
             <label className="relative block">
               <span className="sr-only">Category</span>
               <select
                 value={source.id}
                 onChange={(e) => { window.location.href = `/?cat=${encodeURIComponent(e.target.value)}`; }}
-                className="w-full cursor-pointer appearance-none truncate bg-transparent pr-6 font-serif text-lg font-semibold focus:outline-none"
+                className="w-full cursor-pointer appearance-none truncate bg-transparent pr-6 text-[22px] font-medium tracking-[-0.02em] focus:outline-none"
               >
                 {Object.entries(CATEGORY_GROUPS).map(([group, categoryIds]) => (
                   <optgroup key={group} label={group}>
@@ -205,64 +253,95 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
               <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             </label>
           ) : (
-            <h1 className="truncate font-serif text-lg font-semibold">“{source.query}”</h1>
+            <h1 className="truncate text-[22px] font-medium tracking-[-0.02em]">“{source.query}”</h1>
           )}
-          <p className="mt-0.5 text-xs text-muted-foreground tabular">
-            {source.kind === 'category' && <span className="font-mono" style={{ color: categoryColor(source.id) }}>{source.id}</span>}
-            {source.kind === 'category' && ' · '}
-            {total.toLocaleString('en-US')} papers · {unreadCount} unread of {papers.length} loaded
+          <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-muted-foreground/70 tabular">
+            {unseenCount} new · {readingCount} in progress
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground tabular">
+            {source.kind === 'category' && <><span className="font-mono">{source.id}</span> · </>}
+            {total.toLocaleString('en-US')} papers on arXiv · {papers.length} loaded
           </p>
 
-          <div className="mt-3 flex items-center gap-1 text-sm">
+          <div role="tablist" className="mt-3 flex items-center gap-0.5 rounded-full bg-surface p-1 text-sm ring-1 ring-border">
             <TabButton active={tab === 'stream'} onClick={() => setTab('stream')} label="Stream" count={papers.length} />
-            <TabButton active={tab === 'annotated'} onClick={() => setTab('annotated')} label="Annotated" count={annotated.length} />
-            <button
-              aria-pressed={unreadOnly}
-              onClick={() => setUnreadOnly((v) => !v)}
-              disabled={tab !== 'stream'}
-              className={cn(
-                'ml-auto rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:opacity-40',
-                unreadOnly ? 'border-accent bg-accent/10 text-accent' : 'border-border text-muted-foreground hover:text-foreground'
-              )}
-            >
-              Unread only <span className="font-mono opacity-60">u</span>
-            </button>
+            <TabButton active={tab === 'shelf'} onClick={() => setTab('shelf')} label="Shelf" count={shelfCount} />
+            <TabButton active={tab === 'notes'} onClick={() => setTab('notes')} label="Notes" count={annotated.length} />
+            {tab === 'stream' && (
+              <button
+                aria-pressed={unseenOnly}
+                onClick={() => setUnseenOnly((v) => !v)}
+                className={cn('ml-auto rounded-full px-2.5 py-1 text-xs transition-colors', unseenOnly ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}
+              >
+                New only <span className="font-mono opacity-60">u</span>
+              </button>
+            )}
           </div>
         </div>
 
-        <div ref={listRef} role="listbox" aria-label="Papers" className="min-h-0 flex-1 overflow-y-auto">
-          {tab === 'stream' ? (
+        <div ref={listRef} role="listbox" aria-label="Papers" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-3">
+          {tab === 'stream' && (
             <>
-              {streamRows.map((paper) => (
-                <StreamRow
-                  key={paper.shortId}
-                  paper={paper}
-                  selected={paper.shortId === selectedId}
-                  read={isRead(paper.shortId)}
-                  noteCount={noteCounts.get(paper.shortId) ?? 0}
-                  onSelect={() => setSelectedId(paper.shortId)}
-                />
-              ))}
+              {streamRows.map((paper) => {
+                const notes = notesByPaper.get(baseId(paper.shortId));
+                return (
+                  <StreamCard
+                    key={paper.shortId}
+                    paper={paper}
+                    selected={paper.shortId === selectedId}
+                    read={isRead(paper.shortId)}
+                    noteCount={notes?.count ?? 0}
+                    lastNote={notes?.latest}
+                    entry={shelfEntry(paper.shortId)}
+                    figure={paper.shortId === selectedId ? html?.figures[0] : undefined}
+                    onSelect={() => setSelectedId(paper.shortId)}
+                  />
+                );
+              })}
               <div ref={sentinelRef} className="px-4 py-5 text-center text-xs text-muted-foreground">
                 {loading ? 'Loading more…' : failed ? (
                   <button onClick={loadMore} className="underline underline-offset-2 hover:text-foreground">Couldn’t load more. Retry</button>
                 ) : !hasMore ? 'End of list' : null}
               </div>
             </>
-          ) : annotated.length === 0 ? (
-            <div className="px-6 py-12 text-center text-sm text-muted-foreground">
-              Papers you write notes on collect here. Notes never leave this browser.
-            </div>
-          ) : (
-            annotated.map((entry) => (
-              <AnnotatedRow
-                key={entry.paperId}
-                entry={entry}
-                selected={entry.paperId === selectedId}
-                onSelect={() => setSelectedId(entry.paperId)}
-              />
-            ))
           )}
+
+          {tab === 'shelf' && shelfCount > 0 && (
+            <div className="grid grid-cols-3 gap-1.5 pb-1">
+              {SHELF_ORDER.map((status) => (
+                <div key={status} className="rounded-2xl bg-surface px-3 py-2.5">
+                  <div className="text-[32px] leading-none font-light tracking-[-0.03em] tabular">{Object.values(shelf).filter((e) => e.status === status).length}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">{STATUS_LABEL[status]}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {tab === 'shelf' && (shelfGroups.length === 0 ? (
+            <Empty>Press <Kbd>q</Kbd> to queue a paper or <Kbd>r</Kbd> to start reading it. Your shelf is stored only in this browser.</Empty>
+          ) : shelfGroups.map(([status, list]) => (
+            <section key={status} className="pb-2">
+              <h2 className="flex items-baseline justify-between px-1 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">
+                {STATUS_LABEL[status]} <span className="font-normal tabular">{list.length}</span>
+              </h2>
+              <div className="space-y-1.5">
+                {list.map((entry) => (
+                  <ShelfCard
+                    key={entry.shortId}
+                    entry={entry}
+                    selected={entry.shortId === selectedId}
+                    lastNote={notesByPaper.get(baseId(entry.shortId))?.latest}
+                    onSelect={() => setSelectedId(entry.shortId)}
+                  />
+                ))}
+              </div>
+            </section>
+          )))}
+
+          {tab === 'notes' && (annotated.length === 0 ? (
+            <Empty>Papers you write notes on collect here. Notes stay in this browser.</Empty>
+          ) : annotated.map((entry) => (
+            <AnnotatedCard key={entry.paperId} entry={entry} selected={entry.paperId === selectedId} onSelect={() => setSelectedId(entry.paperId)} />
+          )))}
         </div>
 
         <button
@@ -270,9 +349,10 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
           className="flex shrink-0 items-center gap-3 border-t border-border px-4 py-2 text-[11px] text-muted-foreground hover:text-foreground"
         >
           <span className="flex items-center gap-1"><Kbd>j</Kbd><Kbd>k</Kbd> move</span>
-          <span className="flex items-center gap-1"><Kbd>p</Kbd> PDF</span>
+          <span className="flex items-center gap-1"><Kbd>r</Kbd> read</span>
+          <span className="flex items-center gap-1"><Kbd>q</Kbd> queue</span>
           <span className="flex items-center gap-1"><Kbd>n</Kbd> note</span>
-          <span className="ml-auto flex items-center gap-1"><Kbd>?</Kbd> all shortcuts</span>
+          <span className="ml-auto flex items-center gap-1"><Kbd>?</Kbd> all</span>
         </button>
       </aside>
 
@@ -280,8 +360,13 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
         paper={selectedPaper}
         mode={mode}
         onModeChange={setMode}
-        isRead={selectedId ? isRead(selectedId) : false}
-        onToggleRead={() => selectedId && toggleRead(selectedId)}
+        anchor={anchor}
+        onOpenAnchor={openAnchor}
+        html={html}
+        htmlLoading={htmlLoading}
+        entry={selectedEntry}
+        onStatus={changeStatus}
+        onToggleSection={onToggleSection}
         copied={copied}
         onCopyBibtex={copyBibtex}
         notesInputRef={notesInputRef}
@@ -292,64 +377,24 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
   );
 }
 
+function Empty({ children }: { children: React.ReactNode }) {
+  return <div className="px-6 py-12 text-center text-sm leading-relaxed text-muted-foreground">{children}</div>;
+}
+
 function TabButton({ active, onClick, label, count }: { active: boolean; onClick: () => void; label: string; count: number }) {
   return (
     <button
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={cn('rounded-md px-2.5 py-1 transition-colors', active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}
+      className={cn('rounded-full px-3 py-1 transition-colors', active ? 'bg-foreground font-medium text-background' : 'text-muted-foreground hover:text-foreground')}
     >
-      {label} <span className="text-xs text-muted-foreground tabular">{count}</span>
+      {label} <span className="text-xs tabular opacity-60">{count}</span>
     </button>
   );
 }
 
-function StreamRow({ paper, selected, read, noteCount, onSelect }: {
-  paper: ArxivPaper;
-  selected: boolean;
-  read: boolean;
-  noteCount: number;
-  onSelect: () => void;
-}) {
-  const color = categoryColor(paper.category);
-  const base = paper.shortId.replace(/v\d+$/, '');
-
-  return (
-    <button
-      data-id={paper.shortId}
-      role="option"
-      aria-selected={selected}
-      onClick={onSelect}
-      className={cn(
-        'relative block w-full border-b border-border/70 py-2.5 pr-4 pl-5 text-left transition-colors',
-        selected ? 'bg-accent/[0.08]' : 'hover:bg-muted/60'
-      )}
-    >
-      <span aria-hidden className={cn('absolute inset-y-0 left-0 w-[3px]', selected ? 'bg-accent' : 'bg-transparent')} />
-      <div className="flex items-center gap-2 text-[11px] text-muted-foreground tabular">
-        <span aria-hidden className="h-2 w-2 shrink-0 rounded-sm" style={{ background: color }} />
-        <span className="font-medium" style={{ color }}>{paper.category}</span>
-        <span className="font-mono">{base}</span>
-        <span>{formatDate(paper.published)}</span>
-        <span className="ml-auto flex items-center gap-2">
-          {noteCount > 0 && (
-            <span className="flex items-center gap-0.5" title={`${noteCount} note${noteCount === 1 ? '' : 's'}`}>
-              <StickyNote className="h-3 w-3" aria-hidden />{noteCount}
-            </span>
-          )}
-          {!read && <span className="h-1.5 w-1.5 rounded-full bg-accent" title="Unread" />}
-        </span>
-      </div>
-      <p className={cn('mt-1 line-clamp-2 font-serif text-[15px] leading-snug', read && !selected ? 'text-muted-foreground' : 'font-medium text-foreground')}>
-        <MarkdownRenderer content={paper.title} components={titleComponents} />
-      </p>
-      <p className="mt-0.5 truncate text-xs text-muted-foreground">{formatAuthors(paper.authors, 2)}</p>
-    </button>
-  );
-}
-
-function AnnotatedRow({ entry, selected, onSelect }: { entry: PaperNote; selected: boolean; onSelect: () => void }) {
+function AnnotatedCard({ entry, selected, onSelect }: { entry: PaperNote; selected: boolean; onSelect: () => void }) {
   const latest = [...entry.notes].sort((a, b) => b.updatedAt - a.updatedAt)[0];
   return (
     <button
@@ -357,23 +402,17 @@ function AnnotatedRow({ entry, selected, onSelect }: { entry: PaperNote; selecte
       role="option"
       aria-selected={selected}
       onClick={onSelect}
-      className={cn(
-        'relative block w-full border-b border-border/70 py-3 pr-4 pl-5 text-left transition-colors',
-        selected ? 'bg-accent/[0.08]' : 'hover:bg-muted/60'
-      )}
+      className={cn('block w-full rounded-2xl px-4 py-3 text-left transition-colors', selected ? 'bg-anchor text-anchor-foreground' : 'bg-surface hover:ring-1 hover:ring-border')}
     >
-      <span aria-hidden className={cn('absolute inset-y-0 left-0 w-[3px]', selected ? 'bg-accent' : 'bg-transparent')} />
       <div className="flex items-center gap-2 text-[11px] text-muted-foreground tabular">
-        <span className="font-mono">{entry.paperId.replace(/v\d+$/, '')}</span>
-        <span className="ml-auto flex items-center gap-1"><StickyNote className="h-3 w-3" aria-hidden />{entry.notes.length}</span>
+        <span className="font-mono">{baseId(entry.paperId)}</span>
+        <span className="ml-auto">{entry.notes.length} {entry.notes.length === 1 ? 'note' : 'notes'}</span>
         {latest && <span>{formatDate(new Date(latest.updatedAt).toISOString())}</span>}
       </div>
-      <p className="mt-1 line-clamp-2 font-serif text-[15px] leading-snug font-medium">
+      <p className="mt-1 line-clamp-2 text-[15px] leading-snug font-medium tracking-[-0.01em]">
         <MarkdownRenderer content={entry.paperTitle} components={titleComponents} />
       </p>
-      {latest && (
-        <p className="mt-1.5 line-clamp-2 border-l-2 border-accent/40 pl-2 text-xs text-muted-foreground">{latest.content}</p>
-      )}
+      {latest && <p className={cn('mt-2 line-clamp-3 rounded-lg px-2.5 py-1.5 text-xs', selected ? 'bg-anchor-foreground/10' : 'bg-note text-foreground/80')}>{latest.content}</p>}
     </button>
   );
 }

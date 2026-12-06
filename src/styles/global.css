@@ -6,6 +6,10 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
+  --color-note: var(--note);
+  --color-anchor: var(--anchor);
+  --color-anchor-foreground: var(--anchor-foreground);
+  --color-anchor-muted: var(--anchor-muted);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
@@ -15,24 +19,28 @@
   --color-destructive: var(--destructive);
   --color-ring: var(--ring);
 
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Host Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --font-serif: "Source Serif 4", ui-serif, Georgia, serif;
   --font-reading: var(--reading-font);
 }
 
 :root {
-  --background: #f4f3ef;
-  --foreground: #1a1c20;
+  --background: #f3f4f6;
+  --foreground: #111111;
   --surface: #ffffff;
-  --muted: #eceae4;
-  --muted-foreground: #646872;
-  --border: #e2e0d9;
-  --input: #d3d1c9;
-  --accent: #2f4fd8;
+  --note: #f4f1e6;
+  --muted: #e9eaed;
+  --muted-foreground: #6b6f78;
+  --border: #e3e4e8;
+  --input: #d6d8dd;
+  --accent: #111111;
   --accent-foreground: #ffffff;
+  --anchor: #111111;
+  --anchor-foreground: #f5f5f4;
+  --anchor-muted: #9a9ca3;
   --destructive: #c0352b;
-  --ring: #2f4fd8;
+  --ring: #111111;
   --reading-font: var(--font-serif);
 
   --cat-cs: #2f5bd8;
@@ -47,17 +55,21 @@
 }
 
 [data-theme="dark"] {
-  --background: #0f1217;
-  --foreground: #e4e6ea;
-  --surface: #151920;
-  --muted: #1c212a;
-  --muted-foreground: #8d94a1;
-  --border: #252b35;
-  --input: #323946;
-  --accent: #8fa3ff;
-  --accent-foreground: #0f1217;
+  --background: #0d0e10;
+  --foreground: #ededee;
+  --surface: #17181b;
+  --note: #24231e;
+  --muted: #222327;
+  --muted-foreground: #8e9099;
+  --border: #26282c;
+  --input: #34363b;
+  --accent: #ededee;
+  --accent-foreground: #111111;
+  --anchor: #ededee;
+  --anchor-foreground: #111111;
+  --anchor-muted: #5e6068;
   --destructive: #f2776d;
-  --ring: #8fa3ff;
+  --ring: #ededee;
 
   --cat-cs: #8aa6ff;
   --cat-math: #5fcf9c;
@@ -81,7 +93,7 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-feature-settings: "cv11", "ss01";
+    font-feature-settings: "tnum" 0;
     text-rendering: optimizeLegibility;
   }
 
