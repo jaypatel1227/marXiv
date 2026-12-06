@@ -1,10 +1,6 @@
 ---
-import Layout from '../layouts/Layout.astro';
-import AdvancedSettings from '../components/AdvancedSettings';
+import TriagePrototypeLayout from '../layouts/TriagePrototypeLayout.astro';
+import TriagePrototype from '../components/TriagePrototype';
 ---
 
-<Layout title="Advanced Settings | marXiv">
-    <div class="container mx-auto px-4 py-8">
-        <AdvancedSettings client:load />
-    </div>
-</Layout>
+<TriagePrototypeLayout title="Your space · marXiv"><TriagePrototype initialView="settings" client:load /></TriagePrototypeLayout>

@@ -43,9 +43,9 @@ export function useStorage() {
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const storedTheme = await getSetting<Theme>('theme');
-        const storedFont = await getSetting<Font>('font');
-        const storedApiCredentials = await getSetting<ApiCredential[]>('apiCredentials');
+        const storedTheme = await getSetting('theme');
+        const storedFont = await getSetting('font');
+        const storedApiCredentials = await getSetting('apiCredentials');
 
         if (storedTheme) {
             setState(s => {
@@ -166,9 +166,9 @@ export function useStorage() {
   const importData = useCallback(async (json: string) => {
     await importStorageData(json);
     // Reload state after import
-    const newTheme = await getSetting<Theme>('theme');
-    const newFont = await getSetting<Font>('font');
-    const newCredentials = await getSetting<ApiCredential[]>('apiCredentials');
+    const newTheme = await getSetting('theme');
+    const newFont = await getSetting('font');
+    const newCredentials = await getSetting('apiCredentials');
 
     if (newTheme) setTheme(newTheme);
     if (newFont) setFont(newFont);
@@ -185,4 +185,23 @@ export function useStorage() {
     exportData,
     importData,
   };
+}
+
+// Prototype reading state shares the existing IndexedDB settings store, so it is
+// automatically included in local file export/import without a database upgrade.
+export function useReadingShelf(initial: SettingsSchema['readingShelf']) {
+  const [shelf, setShelf] = useState(initial);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    getSetting('readingShelf').then(value => {
+      if (value) setShelf(value);
+      setReady(true);
+    }).catch(() => setError('Your local shelf could not be loaded.'));
+  }, []);
+  const saveShelf = useCallback((next: SettingsSchema['readingShelf']) => {
+    setShelf(next);
+    setSetting('readingShelf', next).catch(() => setError('Your shelf could not be saved on this device.'));
+  }, []);
+  return { shelf, saveShelf, ready, error };
 }

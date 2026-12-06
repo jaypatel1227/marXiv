@@ -15,6 +15,7 @@ export interface SettingsSchema {
   theme: Theme;
   font: Font;
   apiCredentials: ApiCredential[];
+  readingShelf: Record<string, { status: 'reading' | 'queue' | 'skip' | 'done'; progress: number }>;
 }
 
 export interface Note {
@@ -228,7 +229,7 @@ export async function exportStorageData(): Promise<string> {
   const settingKeys = await db.getAllKeys('settings');
   const settingValues = await db.getAll('settings');
 
-  const otherSettings: Record<string, any> = {};
+  const otherSettings: Record<string, unknown> = {};
 
   settingKeys.forEach((key, index) => {
     const k = key as string;
@@ -259,10 +260,33 @@ export async function exportStorageData(): Promise<string> {
 export async function importStorageData(jsonString: string): Promise<void> {
   try {
     const data = JSON.parse(jsonString);
+    // Validate the whole backup before touching the current local library.
+    if (!data || typeof data !== 'object' || !Array.isArray(data.notes) || !data.personalization) {
+      throw new Error('Not a marXiv backup');
+    }
+    const validThemes = ['research', 'swiss', 'amber-crt', 'midnight-soup', 'brutalist'];
+    const validFonts = ['research', 'editorial', 'raw', 'modern-art'];
+    if (!validThemes.includes(data.personalization.theme) || !validFonts.includes(data.personalization.font)) {
+      throw new Error('Invalid appearance settings');
+    }
+    if (data.apiCredentials !== undefined && (!Array.isArray(data.apiCredentials) || data.apiCredentials.some((credential: ApiCredential) => !credential || credential.provider !== 'openrouter' || typeof credential.key !== 'string'))) {
+      throw new Error('Invalid API credentials');
+    }
+    for (const paper of data.notes) {
+      if (!paper || typeof paper.paperId !== 'string' || typeof paper.paperTitle !== 'string' || !Array.isArray(paper.notes) || paper.notes.some((note: Note) => !note || typeof note.id !== 'string' || typeof note.content !== 'string' || !Number.isFinite(note.createdAt) || !Number.isFinite(note.updatedAt))) {
+        throw new Error('Invalid notes');
+      }
+    }
+    if (data.readingShelf !== undefined) {
+      if (!data.readingShelf || typeof data.readingShelf !== 'object' || Array.isArray(data.readingShelf)) throw new Error('Invalid shelf');
+      for (const entry of Object.values(data.readingShelf)) {
+        if (!entry || typeof entry !== 'object' || !('status' in entry) || !('progress' in entry) || !['reading', 'queue', 'skip', 'done'].includes(String(entry.status)) || typeof entry.progress !== 'number' || !Number.isFinite(entry.progress) || entry.progress < 0 || entry.progress > 100) throw new Error('Invalid reading progress');
+      }
+    }
     const db = await initDB();
 
     // Transaction for Settings
-    const txSettings = db.transaction('settings', 'readwrite');
+    const txSettings = db.transaction(['settings', 'notes', 'meta'], 'readwrite');
     const storeSettings = txSettings.objectStore('settings');
 
     await storeSettings.clear();
@@ -284,16 +308,15 @@ export async function importStorageData(jsonString: string): Promise<void> {
     if (metaData) delete data.meta;
 
     for (const [key, value] of Object.entries(data)) {
-        await storeSettings.put(value as any, key);
+        if (key === 'apiCredentials' || key === 'readingShelf') {
+          await storeSettings.put(value as SettingsSchema[keyof SettingsSchema], key);
+        }
     }
-
-    await txSettings.done;
 
     // Transaction for Notes and Meta
     if (Array.isArray(notesData)) {
-        const txNotes = db.transaction(['notes', 'meta'], 'readwrite');
-        const storeNotes = txNotes.objectStore('notes');
-        const storeMeta = txNotes.objectStore('meta');
+        const storeNotes = txSettings.objectStore('notes');
+        const storeMeta = txSettings.objectStore('meta');
 
         await storeNotes.clear();
         await storeMeta.clear();
@@ -310,8 +333,8 @@ export async function importStorageData(jsonString: string): Promise<void> {
         // Recalculating is safer to ensure consistency
         await storeMeta.put(calculatedCount, 'notes_count');
 
-        await txNotes.done;
     }
+    await txSettings.done;
 
   } catch (error) {
     console.error('Failed to import data:', error);
