@@ -24,6 +24,7 @@ const errorMessages: Record<PaperAgentErrorCode, string> = {
   browser_required: 'Paper agents can only run in the browser.',
   turn_in_progress: 'A turn is already in progress.',
   invalid_prompt: 'Enter a prompt within the session character limit.',
+  grant_required: 'Grant access to the loaded stream before requesting a stream review.',
 };
 
 export class PaperAgentError extends Error {

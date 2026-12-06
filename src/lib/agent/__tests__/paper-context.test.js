@@ -71,7 +71,9 @@ test('paper tools only read attached papers, cache HTML, and compose extra tools
   expect((await tools.listAttachedPapers.execute({}, call)).map(paper => paper.shortId)).toEqual([
     firstPaper.shortId, secondPaper.shortId,
   ]);
-  expect(await tools.getPaperAbstract.execute({ paperId: secondPaper.shortId }, call)).toEqual(secondPaper);
+  expect(await tools.getPaperAbstract.execute({ paperId: secondPaper.shortId }, call)).toEqual({
+    ...secondPaper, citationId: 'cite:' + secondPaper.shortId + '#abstract',
+  });
   expect(await tools.getPaperAbstract.execute({ paperId: '1234.12345' }, call)).toHaveProperty('error');
   const input = { paperId: firstPaper.shortId };
   const outline = await tools.readPaperOutline.execute(input, call);
@@ -82,15 +84,16 @@ test('paper tools only read attached papers, cache HTML, and compose extra tools
   expect(requests).toBe(1);
 });
 
-test('notes tool is absent by default and reads only the opted-in attached paper', async () => {
+test('notes tool is absent by default and requires an explicit notes grant', async () => {
   let reads = 0;
   const readNotes = async () => { reads++; return { notes: [{ content: 'private note' }] }; };
-  const options = { getAttachedPapers: () => [firstPaper], readNotes };
+  const options = { getAttachedPapers: () => [firstPaper], readers: { readNotes } };
   expect(createPaperTools(options)).not.toHaveProperty('getPaperNotes');
-  const tools = createPaperTools({ ...options, allowNotesAccess: true });
+  const tools = createPaperTools({ ...options, grants: ['notes.read'] });
   const call = { toolCallId: 'call', messages: [] };
-  expect(await tools.getPaperNotes.execute({ paperId: secondPaper.shortId }, call)).toHaveProperty('error');
+  expect(await tools.getPaperNotes.execute({ paperId: 'invalid' }, call)).toHaveProperty('error');
   expect(reads).toBe(0);
   expect(await tools.getPaperNotes.execute({ paperId: firstPaper.shortId }, call)).toEqual({ excerpts: ['private note'] });
   expect(reads).toBe(1);
+  expect(await tools.getPaperNotes.execute({ paperId: secondPaper.shortId }, call)).toEqual({ excerpts: ['private note'] });
 });
