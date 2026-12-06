@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { ArxivPaper } from "@/lib/arxiv";
+import { arxivClient } from "@/lib/arxiv-client";
 import PaperCard from "./PaperCard";
 
 interface InfinitePaperListProps {
@@ -42,9 +43,7 @@ export default function InfinitePaperList({ initialPapers, query, totalResults }
     setLoading(true);
     setFailed(false);
     try {
-      const res = await fetch(`/api/search.json?q=${encodeURIComponent(query)}&start=${offset}&max_results=10`);
-      if (!res.ok) throw new Error("Failed to fetch");
-      const data = await res.json();
+      const data = await arxivClient.search(query, offset, 10);
 
       if (data.entries && data.entries.length > 0) {
         setPapers(prev => [...prev, ...data.entries]);

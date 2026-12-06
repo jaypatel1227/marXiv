@@ -7,18 +7,17 @@ import type { DeskSource } from './ReadingDesk';
 
 interface DeskHeaderProps {
   source: DeskSource;
-  unseenCount: number;
   readingCount: number;
-  total: number;
+  total?: number;
   loaded: number;
 }
 
-export default function DeskHeader({ source, unseenCount, readingCount, total, loaded }: DeskHeaderProps) {
+export default function DeskHeader({ source, readingCount, total, loaded }: DeskHeaderProps) {
   const { sources, has, toggle } = useStreamSources();
 
   const follow = source.kind === 'category' ? { kind: 'category' as const, value: source.id } : source.kind === 'search' ? sourceFromQuery(source.query) : undefined;
   const following = follow ? has(follow) : false;
-  const totalText = Number.isFinite(total) ? total.toLocaleString('en-US') + ' papers on arXiv · ' + loaded + ' loaded' : 'Loading…';
+  const totalText = total === undefined ? '' : total.toLocaleString('en-US') + ' papers on arXiv · ' + loaded + ' loaded';
 
   return (
     <div className="relative">
@@ -32,11 +31,13 @@ export default function DeskHeader({ source, unseenCount, readingCount, total, l
         </a>
       ) : source.kind === 'category' ? (
         <CategoryPicker current={source.id} />
+      ) : source.kind === 'paper' ? (
+        <h1 className="text-[22px] font-medium">arXiv:{source.id}</h1>
       ) : (
         <h1 className="truncate text-[22px] font-medium tracking-[-0.02em]">“{source.query}”</h1>
       )}
       <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-muted-foreground/70 tabular">
-        {unseenCount} new · {readingCount} in progress
+        {readingCount} in progress
       </p>
       <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground tabular">
         {source.kind === 'stream' ? (
@@ -49,7 +50,7 @@ export default function DeskHeader({ source, unseenCount, readingCount, total, l
             ))}
           </span>
         ) : (
-          <>
+          source.kind !== 'paper' && <>
             <span className="min-w-0 truncate">{source.kind === 'category' && <><span className="font-mono">{source.id}</span> · </>}{totalText}</span>
             {follow && sources && (
               <button type="button" aria-pressed={following} onClick={() => toggle(follow)}
@@ -59,6 +60,7 @@ export default function DeskHeader({ source, unseenCount, readingCount, total, l
             )}
           </>
         )}
+        {source.kind === 'stream' && <span>{totalText}</span>}
       </div>
 
     </div>

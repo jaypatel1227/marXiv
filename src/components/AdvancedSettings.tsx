@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStorage, type Theme, type Font } from '@/hooks/use-storage';
 import type { ApiProvider } from '@/lib/storage';
 import { cn } from '@/lib/utils';
+import { normalizeArxivEndpoint } from '@/lib/arxiv-client';
 
 const themes: { id: Theme; name: string }[] = [
   { id: 'light', name: 'Light' },
@@ -55,10 +56,36 @@ function Row({ title, description, children }: { title: string; description: str
 }
 
 export default function AdvancedSettings() {
-  const { theme, setTheme, font, setFont, exportData, importData, apiCredentials, setApiCredentials } = useStorage();
+  const { theme, setTheme, font, setFont, exportData, importData, apiCredentials, setApiCredentials, getSettingValue, updateSetting } = useStorage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [revealed, setRevealed] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [endpoint, setEndpoint] = useState('');
+  const [endpointStatus, setEndpointStatus] = useState('');
+  const [endpointReady, setEndpointReady] = useState(false);
+
+  useEffect(() => {
+    getSettingValue('arxivEndpoint').then((value) => {
+      setEndpoint(normalizeArxivEndpoint(value) ?? '');
+      setEndpointReady(true);
+    }).catch(() => setEndpointStatus('Could not load the endpoint setting.'));
+  }, [getSettingValue]);
+
+  const saveEndpoint = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = normalizeArxivEndpoint(endpoint);
+    if (endpoint.trim() && !value) {
+      setEndpointStatus('Enter an HTTPS URL without credentials, query parameters, or a fragment.');
+      return;
+    }
+    try {
+      await updateSetting('arxivEndpoint', value ?? '');
+      setEndpoint(value ?? '');
+      setEndpointStatus(value ? 'Custom endpoint saved.' : 'Using the marXiv proxy.');
+    } catch {
+      setEndpointStatus('Could not save the endpoint setting.');
+    }
+  };
 
   const provider: ApiProvider = 'openrouter';
   const apiKey = apiCredentials?.find(c => c.provider === provider)?.key || '';
@@ -92,6 +119,8 @@ export default function AdvancedSettings() {
 
     try {
       await importData(await file.text());
+      setEndpoint(normalizeArxivEndpoint(await getSettingValue('arxivEndpoint')) ?? '');
+      setEndpointStatus('');
       setStatus(`Imported ${file.name}.`);
     } catch (e) {
       console.error("Import failed", e);
@@ -123,6 +152,23 @@ export default function AdvancedSettings() {
             />
           </Row>
         </div>
+      </section>
+
+      <section className="mt-10" aria-labelledby="arxiv-connection">
+        <h2 id="arxiv-connection" className="text-xl font-medium tracking-[-0.01em]">arXiv connection</h2>
+        <p id="arxiv-endpoint-help" className="mt-1 text-sm text-muted-foreground">
+          The arXiv API blocks browser requests from other sites. To bypass marXiv, enter a trusted HTTPS endpoint that accepts arXiv API parameters, returns Atom XML, and allows cross-origin requests from this site. Leave it blank to use the marXiv proxy. If the browser cannot reach your endpoint, marXiv falls back to its proxy.
+        </p>
+        <form onSubmit={saveEndpoint} className="mt-4 space-y-2">
+          <label htmlFor="arxiv-endpoint" className="text-sm font-medium">Custom arXiv endpoint</label>
+          <div className="flex flex-wrap gap-2">
+            <Input id="arxiv-endpoint" type="url" autoComplete="off" spellCheck={false} aria-describedby="arxiv-endpoint-help"
+              className="min-w-0 flex-1" disabled={!endpointReady} value={endpoint}
+              onChange={(event) => { setEndpoint(event.target.value); setEndpointStatus(''); }} />
+            <Button type="submit" variant="outline" disabled={!endpointReady}>Save endpoint</Button>
+          </div>
+          {endpointStatus && <p role="status" className="text-sm text-muted-foreground">{endpointStatus}</p>}
+        </form>
       </section>
 
       <section className="mt-10" aria-labelledby="api-keys">

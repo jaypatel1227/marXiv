@@ -1,35 +1,21 @@
 import type { APIRoute } from 'astro';
-import { searchPapers } from '../../lib/arxiv';
+import { ARXIV_CACHE_SECONDS, arxivProxyError, fetchArxivFeed, searchParams } from '../../lib/arxiv';
 
-export const GET: APIRoute = async ({ request }) => {
-  const url = new URL(request.url);
-  const q = url.searchParams.get('q') || '';
-  const start = parseInt(url.searchParams.get('start') || '0');
-  const max_results = parseInt(url.searchParams.get('max_results') || '6');
-
-  if (!q) {
-    return new Response(JSON.stringify({ error: 'Query parameter "q" is required' }), {
+export const GET: APIRoute = async ({ url }) => {
+  const q = url.searchParams.get('q')?.trim();
+  const start = Number(url.searchParams.get('start') ?? '0');
+  const size = Number(url.searchParams.get('max_results') ?? '6');
+  if (!q || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(size) || size < 1) {
+    return Response.json({ error: 'A query and valid pagination are required' }, {
       status: 400,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Cache-Control': 'no-store' },
     });
   }
 
   try {
-    const data = await searchPapers(q, start, Math.min(max_results, 50), url.searchParams.get('raw') === '1');
-    if (data.upstreamStatus) {
-      return new Response(JSON.stringify({ error: 'arXiv is unavailable', upstreamStatus: data.upstreamStatus }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json', 'Retry-After': '5' },
-      });
-    }
-    return new Response(JSON.stringify(data), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    const data = await fetchArxivFeed(searchParams(q, start, Math.min(size, 50), url.searchParams.get('raw') === '1'));
+    return Response.json(data, { headers: { 'Cache-Control': `private, max-age=${ARXIV_CACHE_SECONDS}` } });
   } catch (error) {
-    return new Response(JSON.stringify({ error: 'Internal Server Error' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return arxivProxyError(error);
   }
 };
