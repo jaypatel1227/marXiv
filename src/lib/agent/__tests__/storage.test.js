@@ -20,11 +20,16 @@ test('v3 upgrade preserves settings and notes, and v4 indexes sort and query mul
     },
   });
   await v3.put('settings', 'swiss', 'theme');
+  await v3.put('settings', [firstPaper.shortId], 'readPapers');
   await v3.put('notes', { paperId: firstPaper.shortId, paperTitle: firstPaper.title, notes: [] });
   v3.close();
   expect((await initDB()).version).toBe(4);
   expect(await getSetting('theme')).toBe('swiss');
+  expect(await getSetting('readPapers')).toEqual([firstPaper.shortId]);
   expect(await getNotesByPaperId(firstPaper.shortId)).toMatchObject({ paperTitle: firstPaper.title });
+  const backup = JSON.parse(await exportAllData());
+  expect(backup.personalization).toEqual({ theme: 'light', font: 'serif' });
+  expect(backup.readPapers).toEqual([firstPaper.shortId]);
   const store = new IndexedDBAgentSessionStore();
   const older = session('old', 1, [firstPaper]);
   const newer = session('new', 2, [firstPaper, secondPaper]);
@@ -46,8 +51,9 @@ test('v4 backup round-trips sessions and legacy backup does not remove the new s
   await store.delete(saved.id);
   await importAllData(exported);
   expect(await store.get(saved.id)).toEqual(saved);
-  await importAllData(JSON.stringify({ personalization: { theme: 'research' }, notes: [] }));
-  expect(await getSetting('theme')).toBe('research');
+  await importAllData(JSON.stringify({ personalization: { theme: 'research', font: 'editorial' }, notes: [] }));
+  expect(await getSetting('theme')).toBe('dark');
+  expect(await getSetting('font')).toBe('serif');
   expect(await store.get(saved.id)).toEqual(saved);
   await expect(importAllData(JSON.stringify({ agentSessions: [{}] }))).rejects.toThrow('Invalid data format');
   expect(await store.get(saved.id)).toEqual(saved);

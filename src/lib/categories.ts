@@ -173,6 +173,10 @@ export const CATEGORY_MAP: Record<string, string> = {
 
 export const DEFAULT_CATEGORY = "math.GM";
 
+export const FEATURED_CATEGORIES: string[] = [
+  "cs.AI", "cs.LG", "cs.CL", "cs.CV", "stat.ML", "math.GM", "hep-th", "quant-ph", "astro-ph.GA", "q-bio.NC",
+];
+
 export const CATEGORY_GROUPS: Record<string, string[]> = {
   "Computer Science": [
     "cs.AI", "cs.AR", "cs.CC", "cs.CE", "cs.CG", "cs.CL", "cs.CR", "cs.CV",
@@ -215,3 +219,23 @@ export const CATEGORY_GROUPS: Record<string, string[]> = {
     "stat.AP", "stat.CO", "stat.ME", "stat.ML", "stat.OT", "stat.TH"
   ]
 };
+
+export type CategoryGroup = 'cs' | 'math' | 'physics' | 'qbio' | 'qfin' | 'stat' | 'eess' | 'econ';
+
+export function categoryGroup(id: string): CategoryGroup {
+  const archive = id.split('.')[0];
+  switch (archive) {
+    case 'cs': return 'cs';
+    case 'math': return 'math';
+    case 'stat': return 'stat';
+    case 'eess': return 'eess';
+    case 'econ': return 'econ';
+    case 'q-bio': return 'qbio';
+    case 'q-fin': return 'qfin';
+    default: return 'physics';
+  }
+}
+
+export function categoryColor(id: string): string {
+  return `var(--cat-${categoryGroup(id)})`;
+}

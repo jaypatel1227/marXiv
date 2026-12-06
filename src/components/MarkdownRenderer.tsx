@@ -5,7 +5,6 @@ import rehypeKatex from 'rehype-katex';
 
 interface MarkdownRendererProps {
   content: string;
-  className?: string;
   components?: Components;
 }
 
@@ -23,12 +22,11 @@ const preprocessLaTeX = (content: string) => {
   });
 };
 
-export default function MarkdownRenderer({ content, className, components }: MarkdownRendererProps) {
+export default function MarkdownRenderer({ content, components }: MarkdownRendererProps) {
   const processedContent = useMemo(() => preprocessLaTeX(content), [content]);
 
   return (
     <ReactMarkdown
-      className={className}
       remarkPlugins={[remarkMath]}
       rehypePlugins={[rehypeKatex]}
       components={components}
