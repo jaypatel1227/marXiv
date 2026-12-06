@@ -15,7 +15,7 @@ export function categoryMatches(query: string, limit = 8): string[] {
 export function CategoryChip({ id, on, onClick }: { id: string; on: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={cn('flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition-colors', on ? 'bg-foreground text-background' : 'bg-muted hover:bg-foreground/10')}>
+      className={cn('flex max-w-full items-center gap-1.5 rounded-full px-3 py-1.5 text-left text-sm transition-colors', on ? 'bg-foreground text-background' : 'bg-muted hover:bg-foreground/10')}>
       <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: categoryColor(id) }} />
       {CATEGORY_MAP[id]}
       <span className="font-mono text-[11px] opacity-60">{id}</span>

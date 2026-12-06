@@ -61,13 +61,13 @@ function RuleRow({ rule, hits, previewSize, onChange, onRemove }: { rule: Stream
   const invalid = rule.value.trim() !== '' && !isValidSource(rule);
   return (
     <li className="rounded-2xl bg-background/60 p-2 ring-1 ring-border">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Segmented label="Include or exclude" value={rule.exclude ? 'exclude' : 'include'} options={[['include', 'Include'], ['exclude', 'Exclude']]} onChange={(v) => onChange({ ...rule, exclude: v === 'exclude' })} />
         <FieldMenu value={rule.kind} onChange={(kind) => onChange({ ...rule, kind })} />
         <input value={rule.value} onChange={(e) => onChange({ ...rule, value: e.target.value })} onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 150)}
           aria-label={FIELD_LABEL[rule.kind] + ' value'}
           placeholder={rule.kind === 'category' ? 'cs.LG' : rule.kind === 'author' ? 'Author name' : rule.kind === 'query' ? 'au:hinton AND ti:capsule' : 'phrase'}
-          className={cn(inputClass, 'min-w-0 flex-1', (rule.kind === 'category' || rule.kind === 'query') && 'font-mono', invalid && 'ring-2 ring-destructive/40')} />
+          className={cn(inputClass, 'min-w-[160px] flex-1', (rule.kind === 'category' || rule.kind === 'query') && 'font-mono', invalid && 'ring-2 ring-destructive/40')} />
         <span className="w-14 shrink-0 text-right text-xs text-muted-foreground tabular" title={'Matches among the ' + previewSize + ' newest papers in the preview'}>
           {rule.exclude || rule.kind === 'query' || hits === undefined ? '' : hits + '/' + previewSize}
         </span>
@@ -141,27 +141,27 @@ export default function StreamStudio() {
   const commit = async () => { await save(rules.filter(isValidSource), match); window.location.href = '/'; };
 
   return (
-    <div className="flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
-      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface ring-1 ring-border">
-        <div className="px-6 pt-6 pb-4">
-          <h1 className="text-[34px] leading-[1.05] font-medium tracking-[-0.03em]">{onboarding ? 'Build your stream.' : 'Your stream.'}</h1>
-          <p className="text-[34px] leading-[1.05] font-medium tracking-[-0.03em] text-muted-foreground/60">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:overflow-hidden">
+      <section className="flex min-w-0 shrink-0 flex-col rounded-3xl bg-surface ring-1 ring-border lg:flex-1 lg:shrink lg:overflow-hidden">
+        <div className="px-5 pt-6 pb-4 sm:px-6">
+          <h1 className="text-[28px] leading-[1.05] sm:text-[34px] font-medium tracking-[-0.03em]">{onboarding ? 'Build your stream.' : 'Your stream.'}</h1>
+          <p className="text-[28px] leading-[1.05] sm:text-[34px] font-medium tracking-[-0.03em] text-muted-foreground/60">
             {onboarding ? 'Follow what you read; skip the rest.' : rules.length + (rules.length === 1 ? ' rule' : ' rules')}
           </p>
           <p className="mt-3 max-w-[620px] text-sm leading-relaxed text-muted-foreground">
             A stream is the set of arXiv papers you follow. Add areas, keywords or authors, and papers matching them arrive newest first. Use Rules to exclude things or require several at once.
           </p>
-          <div className="mt-5 flex items-center justify-between gap-3">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             <Segmented label="Editor" value={view} options={[['simple', 'Simple'], ['rules', 'Rules'], ['query', 'arXiv query']]} onChange={setView} />
             <p className="text-xs text-muted-foreground">Saved only in this browser.</p>
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto border-t border-border px-6 py-5">
+        <div className="min-h-0 flex-1 border-t border-border px-5 py-5 sm:px-6 lg:overflow-y-auto">
           {view === 'simple' && <SimpleEditor value={rules} onChange={setDraft} />}
           {view === 'rules' && (
             <div>
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
                 Show papers matching
                 <Segmented label="Match" value={match} options={[['any', 'any'], ['all', 'all']]} onChange={setMatch} />
                 of the include rules.
@@ -194,7 +194,7 @@ export default function StreamStudio() {
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-border px-6 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 sm:px-6">
           <ul className="flex min-w-0 flex-wrap gap-1">
             {rules.filter(isValidSource).map((s) => (
               <li key={sourceKey(s)} className={cn('flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ring-1 ring-border', s.exclude && 'text-muted-foreground line-through decoration-foreground/30')}>
@@ -205,14 +205,14 @@ export default function StreamStudio() {
           </ul>
           <div className="flex shrink-0 items-center gap-2">
             <a href="/" className="rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground">{onboarding ? 'Back' : 'Cancel'}</a>
-            <button type="button" disabled={!query || (!dirty && !onboarding)} onClick={commit} className="rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-40">
+            <button type="button" disabled={!query || (!dirty && !onboarding)} onClick={commit} className="rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground disabled:opacity-40">
               {onboarding ? 'Start reading' : 'Save stream'}
             </button>
           </div>
         </div>
       </section>
 
-      <aside aria-label="Live preview" className="flex w-[440px] shrink-0 flex-col overflow-hidden rounded-3xl bg-anchor text-anchor-foreground">
+      <aside aria-label="Live preview" className="flex max-h-[80vh] w-full shrink-0 flex-col overflow-hidden rounded-3xl bg-anchor text-anchor-foreground lg:max-h-none lg:w-[440px]">
         <div className="px-6 pt-6 pb-4">
           <p className="text-[22px] leading-tight font-medium tracking-[-0.02em]">Coming in</p>
           <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-anchor-muted">{!query ? 'Nothing yet' : preview.failed === 'busy' ? 'Waiting for arXiv' : preview.loading ? 'Checking arXiv…' : preview.papers.length ? 'Newest ' + preview.papers.length + ' matches' : 'No matches'}</p>

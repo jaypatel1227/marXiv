@@ -62,8 +62,8 @@ export default function PaperPane(props: PaperPaneProps) {
   const paperView = mode === 'paper' && html ? html : null;
 
   return (
-    <section aria-label="Selected paper" className="my-3 mr-3 flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface ring-1 ring-border">
-      <header className="shrink-0 border-b border-border px-6 pt-4 pb-3">
+    <section aria-label="Selected paper" className="m-3 flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface ring-1 ring-border lg:ml-0">
+      <header className="shrink-0 border-b border-border px-4 pt-4 pb-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular">
           <a href={`/discover?cat=${encodeURIComponent(paper.category)}`} className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 font-medium text-foreground">
             <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: color }} />
@@ -75,7 +75,7 @@ export default function PaperPane(props: PaperPaneProps) {
           {html && <span>{html.sections.length} sections · {html.figures.length} figures</span>}
         </div>
 
-        <h1 className="mt-2.5 max-w-[56ch] text-[30px] leading-[1.12] font-normal tracking-[-0.025em] text-balance line-clamp-3">
+        <h1 className="mt-2.5 max-w-[56ch] text-[24px] leading-[1.12] sm:text-[30px] font-normal tracking-[-0.025em] text-balance line-clamp-3">
           <MarkdownRenderer content={paper.title} components={titleComponents} />
         </h1>
         <p className="mt-1.5 text-sm text-foreground/80" title={paper.authors.join(', ')}>{formatAuthors(paper.authors, 8)}</p>
@@ -111,8 +111,8 @@ export default function PaperPane(props: PaperPaneProps) {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
-        <div className={cn('min-w-0 flex-1', mode === 'overview' ? 'overflow-y-auto bg-background/40' : 'overflow-hidden bg-muted')}>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+        <div className={cn('min-w-0 shrink-0 lg:flex-1 lg:shrink', mode === 'overview' ? 'overflow-y-auto bg-background/40' : 'min-h-[75vh] overflow-hidden bg-muted lg:min-h-0')}>
           {mode === 'pdf' && (
             <iframe key={paper.shortId} src={`${pdfUrl(paper)}#view=FitH`} title={`PDF of ${paper.title}`} className="h-full w-full border-0" />
           )}
@@ -171,7 +171,7 @@ export default function PaperPane(props: PaperPaneProps) {
           )}
         </div>
 
-        <aside aria-label="Reading log" className="flex w-[340px] shrink-0 flex-col overflow-y-auto border-l border-border">
+        <aside aria-label="Reading log" className="flex w-full shrink-0 flex-col border-t border-border lg:w-[340px] lg:overflow-y-auto lg:border-t-0 lg:border-l">
           <ReadingLog
             paper={paper}
             html={html}

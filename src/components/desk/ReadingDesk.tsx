@@ -35,6 +35,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
   const [tab, setTab] = useState<Tab>('stream');
   const [papers, setPapers] = useState(initialPapers);
   const [total, setTotal] = useState(totalResults);
+  const [showPaper, setShowPaper] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | undefined>(initialSelectedId ?? initialPapers[0]?.shortId);
@@ -236,13 +237,14 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
     return () => window.removeEventListener('keydown', onKey);
   }, [move, html, selectedId, selectedPaper, toggleRead, toggleStatus, copyBibtex, setTheme]);
 
+  const openPaper = (id: string) => { setSelectedId(id); setShowPaper(true); };
   const unseenCount = papers.filter((p) => !isRead(p.shortId)).length;
   const shelfCount = Object.keys(shelf).length;
   const readingCount = Object.values(shelf).filter((e) => e.status === 'reading').length;
 
   return (
     <div className="flex min-h-0 flex-1">
-      <aside className="flex w-[400px] shrink-0 flex-col">
+      <aside className={cn('w-full shrink-0 flex-col lg:flex lg:w-[400px]', showPaper ? 'hidden' : 'flex')}>
         <div className="px-4 pt-4 pb-3">
           <DeskHeader source={source} readingCount={readingCount} />
 
@@ -282,7 +284,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
                     lastNote={notes?.latest}
                     entry={shelfEntry(paper.shortId)}
                     figure={paper.shortId === selectedId ? html?.figures[0] : undefined}
-                    onSelect={() => setSelectedId(paper.shortId)}
+                    onSelect={() => openPaper(paper.shortId)}
                   />
                   </Fragment>
                 );
@@ -319,7 +321,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
                     entry={entry}
                     selected={entry.shortId === selectedId}
                     lastNote={notesByPaper.get(baseId(entry.shortId))?.latest}
-                    onSelect={() => setSelectedId(entry.shortId)}
+                    onSelect={() => openPaper(entry.shortId)}
                   />
                 ))}
               </div>
@@ -329,7 +331,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
           {tab === 'notes' && (annotated.length === 0 ? (
             <Empty>Papers you write notes on collect here. Notes stay in this browser.</Empty>
           ) : annotated.map((entry) => (
-            <AnnotatedCard key={entry.paperId} entry={entry} selected={entry.paperId === selectedId} onSelect={() => setSelectedId(entry.paperId)} />
+            <AnnotatedCard key={entry.paperId} entry={entry} selected={entry.paperId === selectedId} onSelect={() => openPaper(entry.paperId)} />
           )))}
         </div>
 
@@ -345,6 +347,8 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
         </button>
       </aside>
 
+      <div className={cn('min-h-0 min-w-0 flex-1 flex-col lg:flex', showPaper ? 'flex' : 'hidden')}>
+      <button type="button" onClick={() => setShowPaper(false)} className="mx-3 mt-3 self-start rounded-full bg-surface px-3 py-1.5 text-sm ring-1 ring-border lg:hidden">Back to papers</button>
       <PaperPane
         paper={selectedPaper}
         mode={mode}
@@ -360,6 +364,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
         onCopyBibtex={copyBibtex}
         notesInputRef={notesInputRef}
       />
+      </div>
 
       {showHelp && <ShortcutsDialog onClose={() => setShowHelp(false)} />}
     </div>

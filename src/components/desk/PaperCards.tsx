@@ -49,8 +49,7 @@ export function StreamCard({ paper, selected, read, noteCount, lastNote, entry, 
   return (
     <CardShell id={paper.shortId} selected={selected} onSelect={onSelect}>
       <div className={cn('flex items-center gap-2 text-[11px] tabular', selected ? 'text-anchor-muted' : 'text-muted-foreground')}>
-        <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: color }} />
-        <span className="font-medium">{paper.category}</span>
+        <span className="rounded-full px-1.5 font-medium leading-4" style={{ background: 'color-mix(in srgb, ' + color + ' 16%, transparent)', color: selected ? undefined : color }}>{paper.category}</span>
         <span className="font-mono">{paper.shortId.replace(/v\d+$/, '')}</span>
         <span>{formatDate(paper.published)}</span>
         {tag && <span className="truncate">{tag}</span>}
