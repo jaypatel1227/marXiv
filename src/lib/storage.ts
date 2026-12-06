@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { ArxivPaper } from './arxiv';
 
 export type Theme = 'research' | 'swiss' | 'amber-crt' | 'midnight-soup' | 'brutalist';
 export type Font = 'research' | 'editorial' | 'raw' | 'modern-art';
@@ -15,6 +16,7 @@ export interface SettingsSchema {
   theme: Theme;
   font: Font;
   apiCredentials: ApiCredential[];
+  journalQueue: ArxivPaper[];
 }
 
 export interface Note {

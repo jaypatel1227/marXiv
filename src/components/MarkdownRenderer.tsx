@@ -27,13 +27,14 @@ export default function MarkdownRenderer({ content, className, components }: Mar
   const processedContent = useMemo(() => preprocessLaTeX(content), [content]);
 
   return (
+    <div className={className}>
     <ReactMarkdown
-      className={className}
       remarkPlugins={[remarkMath]}
       rehypePlugins={[rehypeKatex]}
       components={components}
     >
       {processedContent}
     </ReactMarkdown>
+    </div>
   );
 }

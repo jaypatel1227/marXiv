@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
 @theme {
+  --color-journal-paper: #f6f4ed;
+  --color-journal-ink: #242b27;
+  --color-journal-green: #345e47;
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
 

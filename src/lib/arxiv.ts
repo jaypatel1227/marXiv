@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 
-const API_URL = 'http://export.arxiv.org/api/query';
+const API_URL = 'https://export.arxiv.org/api/query';
 
 export interface ArxivPaper {
   id: string; // The full ID, e.g. "http://arxiv.org/abs/2103.12345"

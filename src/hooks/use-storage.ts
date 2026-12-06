@@ -43,9 +43,9 @@ export function useStorage() {
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const storedTheme = await getSetting<Theme>('theme');
-        const storedFont = await getSetting<Font>('font');
-        const storedApiCredentials = await getSetting<ApiCredential[]>('apiCredentials');
+        const storedTheme = await getSetting('theme');
+        const storedFont = await getSetting('font');
+        const storedApiCredentials = await getSetting('apiCredentials');
 
         if (storedTheme) {
             setState(s => {
@@ -166,9 +166,9 @@ export function useStorage() {
   const importData = useCallback(async (json: string) => {
     await importStorageData(json);
     // Reload state after import
-    const newTheme = await getSetting<Theme>('theme');
-    const newFont = await getSetting<Font>('font');
-    const newCredentials = await getSetting<ApiCredential[]>('apiCredentials');
+    const newTheme = await getSetting('theme');
+    const newFont = await getSetting('font');
+    const newCredentials = await getSetting('apiCredentials');
 
     if (newTheme) setTheme(newTheme);
     if (newFont) setFont(newFont);
