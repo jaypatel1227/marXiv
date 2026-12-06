@@ -7,7 +7,7 @@ import { useNotes } from '../hooks/use-notes';
 import { journalPapers } from '../lib/journal-demo';
 import type { ArxivPaper, ArxivResponse } from '../lib/arxiv';
 
-type View = 'edition' | 'queue' | 'notebook' | 'settings' | 'paper' | 'search';
+type View = 'edition' | 'queue' | 'notebook' | 'settings' | 'paper' | 'search' | 'loading';
 const desks = [['All sections', 'all'], ['Language & AI', 'cs.CL'], ['Machine learning', 'cs.LG'], ['Computer vision', 'cs.CV']] as const;
 const date = (value: string) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -69,6 +69,7 @@ export default function JournalPrototype({ initialView='edition' }: { initialVie
     const params=new URLSearchParams(location.search); const page=params.get('view');
     if(page==='queue'||page==='notebook')setView(page);
     const id=params.get('paper');const found=journalPapers.find(p=>p.shortId===id);if(found){setPaper(found);setView('paper');}
+    else if(id){setView('loading');void fetch(`/api/paper.json?id=${encodeURIComponent(id)}`,{signal:AbortSignal.timeout(15000)}).then(async response=>{if(!response.ok)throw new Error();const resolved:ArxivPaper=await response.json();setPaper(resolved);setView('paper');}).catch(()=>{setView('edition');setNotice('This paper could not be loaded. Try again from the live search.');});}
   },[]);
   useEffect(()=>{setKeyDraft(storage.apiCredentials.find(c=>c.provider==='openrouter')?.key||'');},[storage.apiCredentials]);
   useEffect(()=>{if(!notice)return;const timeout=window.setTimeout(()=>setNotice(''),4000);return()=>clearTimeout(timeout);},[notice]);
@@ -95,6 +96,7 @@ export default function JournalPrototype({ initialView='edition' }: { initialVie
       <nav className="main-nav" aria-label="Main navigation"><div>{([['edition','The front page'],['queue','Reading queue'],['notebook','My notebook']] as const).map(([id,label])=><button key={id} onClick={()=>navigate(id)} className={view===id?'active':''}>{label}{id==='queue'&&<span className="nav-count">{queue.length}</span>}</button>)}</div><form onSubmit={search} className="journal-search"><Search size={15}/><input aria-label="Search papers" placeholder="Find a paper, author, or idea" value={query} onChange={e=>setQuery(e.target.value)}/><button aria-label="Submit search"><ArrowRight size={15}/></button></form></nav>
     </header>
 
+    {view==='loading'&&<main className="large-empty" aria-live="polite"><BookOpen size={30}/><h1>Opening the reading room…</h1><p>Looking up this paper on arXiv.</p></main>}
     {view==='edition'&&<main>
       <div className="edition-dateline"><div><span className="small-cap">THE ARCHIVE EDITION</span><span className="dateline-divider">/</span><span>A handpicked starting point</span></div><span>9 papers · 3 sections <span className="edition-no">№ 002</span></span></div>
       <div className="section-tabs" aria-label="Filter section">{desks.map(([label,id])=><button key={id} className={section===id?'selected':''} onClick={()=>setSection(id)}>{label}<span>{id==='all'?9:journalPapers.filter(p=>p.category===id).length}</span></button>)}<button className="customize" onClick={()=>navigate('settings')}><SlidersHorizontal size={13}/> Make it yours</button></div>
