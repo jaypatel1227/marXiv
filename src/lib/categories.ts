@@ -219,3 +219,23 @@ export const CATEGORY_GROUPS: Record<string, string[]> = {
     "stat.AP", "stat.CO", "stat.ME", "stat.ML", "stat.OT", "stat.TH"
   ]
 };
+
+export type CategoryGroup = 'cs' | 'math' | 'physics' | 'qbio' | 'qfin' | 'stat' | 'eess' | 'econ';
+
+export function categoryGroup(id: string): CategoryGroup {
+  const archive = id.split('.')[0];
+  switch (archive) {
+    case 'cs': return 'cs';
+    case 'math': return 'math';
+    case 'stat': return 'stat';
+    case 'eess': return 'eess';
+    case 'econ': return 'econ';
+    case 'q-bio': return 'qbio';
+    case 'q-fin': return 'qfin';
+    default: return 'physics';
+  }
+}
+
+export function categoryColor(id: string): string {
+  return `var(--cat-${categoryGroup(id)})`;
+}

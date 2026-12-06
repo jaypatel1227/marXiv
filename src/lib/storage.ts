@@ -30,6 +30,7 @@ export interface SettingsSchema {
   theme: Theme;
   font: Font;
   apiCredentials: ApiCredential[];
+  readPapers: string[];
 }
 
 export interface Note {

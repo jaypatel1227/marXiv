@@ -1,45 +1,43 @@
-import React, { useState } from 'react';
-import { Search } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useState, type FormEvent } from 'react';
+import { Search } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface SearchBarProps {
   initialQuery?: string;
   className?: string;
-  size?: "default" | "lg";
+  size?: 'default' | 'lg';
   autoFocus?: boolean;
+  inputId?: string;
 }
 
-export default function SearchBar({ initialQuery = "", className = "", size = "default", autoFocus }: SearchBarProps) {
+export default function SearchBar({ initialQuery = '', className, size = 'default', autoFocus, inputId }: SearchBarProps) {
   const [query, setQuery] = useState(initialQuery);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (query.trim()) {
-      window.location.href = `/search?q=${encodeURIComponent(query.trim())}`;
-    }
+    const q = query.trim();
+    if (q) window.location.href = `/search?q=${encodeURIComponent(q)}`;
   };
 
   return (
-    <form onSubmit={handleSubmit} role="search" className={cn("relative", className)}>
-      <Search
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted-foreground",
-          size === "lg" ? "left-4 h-5 w-5" : "left-3 h-4 w-4"
-        )}
-      />
+    <form role="search" aria-label="Search arXiv" onSubmit={submit} className={cn('relative', className)}>
+      <Search aria-hidden className={cn('pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground', size === 'lg' ? 'h-5 w-5' : 'h-4 w-4')} />
       <input
+        id={inputId}
         type="search"
-        aria-label="Search arXiv"
-        placeholder={size === "lg" ? "Search titles, authors, abstracts, or arXiv IDs" : "Search arXiv"}
         value={query}
-        autoFocus={autoFocus}
         onChange={(e) => setQuery(e.target.value)}
+        autoFocus={autoFocus}
+        placeholder="Search arXiv: au:hinton, ti:diffusion…"
+        aria-label="Search arXiv"
         className={cn(
-          "w-full rounded-md border border-input bg-background placeholder:text-muted-foreground focus:outline-none focus:border-foreground/40 focus:ring-2 focus:ring-ring/20",
-          size === "lg" ? "h-12 pl-12 pr-4 text-base" : "h-9 pl-9 pr-3 text-sm"
+          'w-full rounded-md border border-input bg-background text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40',
+          size === 'lg' ? 'h-12 pl-11 pr-4 text-base' : 'h-8 pl-9 pr-9'
         )}
       />
+      {size === 'default' && (
+        <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border px-1.5 font-mono text-[10px] text-muted-foreground">/</kbd>
+      )}
     </form>
   );
 }

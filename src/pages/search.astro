@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import InfinitePaperList from '../components/InfinitePaperList';
+import ReadingDesk from '../components/desk/ReadingDesk';
 import SearchBar from '../components/SearchBar';
 import { searchPapers, type ArxivPaper } from '../lib/arxiv';
 
@@ -11,33 +11,23 @@ let totalResults = 0;
 
 if (q) {
     try {
-        const result = await searchPapers(q, 0, 10);
+        const result = await searchPapers(q, 0, 25);
         entries = result.entries;
         totalResults = result.totalResults;
     } catch (e) {
         console.error(e);
     }
 }
+const selected = Astro.url.searchParams.get('p') ?? undefined;
 ---
 
+{q ? (
+<Layout title={`${q} · Search · marXiv`} fullBleed>
+    <ReadingDesk client:load source={{ kind: 'search', query: q }} query={q} initialPapers={entries} totalResults={totalResults} initialSelectedId={selected} />
+</Layout>
+) : (
 <Layout title={q ? `${q} · Search · marXiv` : 'Search · marXiv'}>
     <div class="mx-auto max-w-3xl px-5 py-10">
-        {q ? (
-            <>
-                <p class="text-sm text-muted-foreground tabular">
-                    {totalResults.toLocaleString('en-US')} {totalResults === 1 ? 'result' : 'results'}, newest first
-                </p>
-                <h1 class="mt-1 font-serif text-3xl font-semibold tracking-tight break-words">“{q}”</h1>
-                <div class="mt-4 border-t border-border">
-                    <InfinitePaperList
-                        client:load
-                        initialPapers={entries}
-                        query={q}
-                        totalResults={totalResults}
-                    />
-                </div>
-            </>
-        ) : (
             <>
                 <h1 class="font-serif text-3xl font-semibold tracking-tight">Search arXiv</h1>
                 <SearchBar client:load size="lg" autoFocus className="mt-6" />
@@ -48,6 +38,6 @@ if (q) {
                     <dt class="text-muted-foreground">Category</dt><dd><code>cat:cs.LG</code></dd>
                 </dl>
             </>
-        )}
     </div>
 </Layout>
+)}
