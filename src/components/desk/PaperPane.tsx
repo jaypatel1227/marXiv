@@ -1,4 +1,4 @@
-import { type Ref } from 'react';
+import { type ReactNode, type Ref } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import type { ArxivPaper, PaperHtml, PaperSection } from '@/lib/arxiv';
 import type { ShelfEntry, ShelfStatus } from '@/lib/storage';
@@ -43,6 +43,9 @@ interface PaperPaneProps {
   copied: boolean;
   onCopyBibtex: () => void;
   notesInputRef: Ref<HTMLTextAreaElement>;
+  agentOpen: boolean;
+  agentWorkspace: ReactNode;
+  onAsk: (trigger: HTMLButtonElement) => void;
 }
 
 const titleComponents = { p: 'span' as const };
@@ -50,9 +53,9 @@ const titleComponents = { p: 'span' as const };
 const MODES: [PaneMode, string, string][] = [['overview', 'Overview', 'a'], ['paper', 'Full text', 'h'], ['pdf', 'PDF', 'p']];
 
 export default function PaperPane(props: PaperPaneProps) {
-  const { paper, mode, onModeChange, anchor, onOpenAnchor, html, htmlLoading, entry, onStatus, onToggleSection, copied, onCopyBibtex, notesInputRef } = props;
+  const { paper, mode, onModeChange, anchor, onOpenAnchor, html, htmlLoading, entry, onStatus, onToggleSection, copied, onCopyBibtex, notesInputRef, agentOpen, agentWorkspace, onAsk } = props;
   if (!paper) {
-    return <section aria-hidden className="flex-1" />;
+    return <section className="flex min-h-0 flex-1 justify-end"><div className="flex w-full flex-col lg:w-[340px]">{agentWorkspace}</div></section>;
   }
 
   const base = paper.shortId.replace(/v\d+$/, '');
@@ -63,7 +66,7 @@ export default function PaperPane(props: PaperPaneProps) {
 
   return (
     <section aria-label="Selected paper" className="m-3 flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface ring-1 ring-border lg:ml-0">
-      <header className="shrink-0 border-b border-border px-4 pt-4 pb-3 sm:px-6">
+      <header className={cn('shrink-0 border-b border-border px-4 pt-4 pb-3 sm:px-6', agentOpen && 'max-lg:invisible')}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular">
           <a href={`/discover?cat=${encodeURIComponent(paper.category)}`} className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 font-medium text-foreground">
             <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: color }} />
@@ -75,7 +78,7 @@ export default function PaperPane(props: PaperPaneProps) {
           {html && <span>{html.sections.length} sections · {html.figures.length} figures</span>}
         </div>
 
-        <h1 className="mt-2.5 max-w-[56ch] text-[24px] leading-[1.12] sm:text-[30px] font-normal tracking-[-0.025em] text-balance line-clamp-3">
+        <h1 id="desk-selected-paper" tabIndex={-1} className="mt-2.5 max-w-[56ch] text-[24px] leading-[1.12] sm:text-[30px] font-normal tracking-[-0.025em] text-balance line-clamp-3">
           <MarkdownRenderer content={paper.title} components={titleComponents} />
         </h1>
         <p className="mt-1.5 text-sm text-foreground/80" title={paper.authors.join(', ')}>{formatAuthors(paper.authors, 8)}</p>
@@ -100,6 +103,11 @@ export default function PaperPane(props: PaperPaneProps) {
             })}
           </div>
 
+          <button type="button" onClick={event => onAsk(event.currentTarget)}
+            className="rounded-full bg-brand px-3 py-1.5 text-sm font-medium text-brand-foreground hover:opacity-90">
+            Ask about this paper
+          </button>
+
           <div className="ml-auto flex flex-wrap items-center gap-1 text-sm">
             <ActionLink href={pdfUrl(paper)} label="Open PDF" hint="o" />
             <ActionLink href={`https://arxiv.org/abs/${base}`} label="arXiv" />
@@ -112,7 +120,7 @@ export default function PaperPane(props: PaperPaneProps) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-        <div className={cn('min-w-0 shrink-0 lg:flex-1 lg:shrink', mode === 'overview' ? 'overflow-y-auto bg-background/40' : 'min-h-[75vh] overflow-hidden bg-muted lg:min-h-0')}>
+        <div className={cn('min-w-0 shrink-0 lg:flex-1 lg:shrink', agentOpen && 'max-lg:invisible', mode === 'overview' ? 'overflow-y-auto bg-background/40' : 'min-h-[75vh] overflow-hidden bg-muted lg:min-h-0')}>
           {mode === 'pdf' && (
             <iframe key={paper.shortId} src={`${pdfUrl(paper)}#view=FitH`} title={`PDF of ${paper.title}`} className="h-full w-full border-0" />
           )}
@@ -171,7 +179,8 @@ export default function PaperPane(props: PaperPaneProps) {
           )}
         </div>
 
-        <aside aria-label="Reading log" className="flex w-full shrink-0 flex-col border-t border-border lg:w-[340px] lg:overflow-y-auto lg:border-t-0 lg:border-l">
+        <aside aria-label="Paper workspace" className="flex w-full shrink-0 flex-col border-t border-border lg:w-[340px] lg:border-t-0 lg:border-l">
+          <div className={cn('min-h-0 lg:overflow-y-auto', agentOpen && 'hidden')}>
           <ReadingLog
             paper={paper}
             html={html}
@@ -183,6 +192,8 @@ export default function PaperPane(props: PaperPaneProps) {
           />
           <div className="mx-4 mt-4 border-t border-border" />
           <DeskNotes key={paper.shortId} paperId={paper.shortId} paperTitle={paper.title} inputRef={notesInputRef} />
+          </div>
+          {agentWorkspace}
         </aside>
       </div>
     </section>
