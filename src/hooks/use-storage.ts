@@ -25,28 +25,24 @@ interface StorageState {
 const STORAGE_EVENT = 'marxiv-storage-update';
 
 export function useStorage() {
-  // Initialize from localStorage (Cache for FOUC prevention)
-  // This is the "fast path"
-  const [state, setState] = useState<StorageState>(() => {
-    if (typeof window !== 'undefined') {
-      return {
-        theme: normalizeTheme(localStorage.getItem('theme')) || systemTheme(),
-        font: normalizeFont(localStorage.getItem('font')) || 'serif',
-        apiCredentials: [],
-        isLoading: false,
-      };
-    }
-    return {
-      theme: 'light',
-      font: 'serif',
-      apiCredentials: [],
-      isLoading: true,
-    };
+  // Start from server-rendered defaults so hydration matches, then read the
+  // localStorage cache and IndexedDB (source of truth) after mount.
+  const [state, setState] = useState<StorageState>({
+    theme: 'light',
+    font: 'serif',
+    apiCredentials: [],
+    isLoading: true,
   });
 
   // Sync with IndexedDB on mount (Source of Truth)
   // If IDB differs from localStorage, IDB wins (eventually)
   useEffect(() => {
+    setState(s => ({
+      ...s,
+      theme: normalizeTheme(localStorage.getItem('theme')) || systemTheme(),
+      font: normalizeFont(localStorage.getItem('font')) || 'serif',
+    }));
+
     const loadSettings = async () => {
       try {
         const storedTheme = normalizeTheme(await getSetting('theme'));
