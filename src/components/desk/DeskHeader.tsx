@@ -8,16 +8,14 @@ import type { DeskSource } from './ReadingDesk';
 interface DeskHeaderProps {
   source: DeskSource;
   readingCount: number;
-  total?: number;
-  loaded: number;
 }
 
-export default function DeskHeader({ source, readingCount, total, loaded }: DeskHeaderProps) {
+export default function DeskHeader({ source, readingCount }: DeskHeaderProps) {
   const { sources, has, toggle } = useStreamSources();
 
   const follow = source.kind === 'category' ? { kind: 'category' as const, value: source.id } : source.kind === 'search' ? sourceFromQuery(source.query) : undefined;
   const following = follow ? has(follow) : false;
-  const totalText = total === undefined ? '' : total.toLocaleString('en-US') + ' papers on arXiv · ' + loaded + ' loaded';
+  const subtitle = 'Newest first' + (readingCount ? ' · ' + readingCount + ' reading' : '');
 
   return (
     <div className="relative">
@@ -36,9 +34,9 @@ export default function DeskHeader({ source, readingCount, total, loaded }: Desk
       ) : (
         <h1 className="truncate text-[22px] font-medium tracking-[-0.02em]">“{source.query}”</h1>
       )}
-      <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-muted-foreground/70 tabular">
-        {readingCount} in progress
-      </p>
+      {source.kind !== 'paper' && (
+        <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-muted-foreground/70 tabular">{subtitle}</p>
+      )}
       <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground tabular">
         {source.kind === 'stream' ? (
           <span className="flex min-w-0 flex-wrap gap-1">
@@ -51,7 +49,7 @@ export default function DeskHeader({ source, readingCount, total, loaded }: Desk
           </span>
         ) : (
           source.kind !== 'paper' && <>
-            <span className="min-w-0 truncate">{source.kind === 'category' && <><span className="font-mono">{source.id}</span> · </>}{totalText}</span>
+            <span className="min-w-0 truncate">{source.kind === 'category' ? <span className="font-mono">{source.id}</span> : 'Search results, newest first'}</span>
             {follow && sources && (
               <button type="button" aria-pressed={following} onClick={() => toggle(follow)}
                 className={cn('ml-auto shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors', following ? 'bg-muted text-foreground' : 'bg-foreground text-background')}>
@@ -60,7 +58,6 @@ export default function DeskHeader({ source, readingCount, total, loaded }: Desk
             )}
           </>
         )}
-        {source.kind === 'stream' && <span>{totalText}</span>}
       </div>
 
     </div>

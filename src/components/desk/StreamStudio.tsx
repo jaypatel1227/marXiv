@@ -6,7 +6,7 @@ import { CATEGORY_MAP, categoryColor } from '@/lib/categories';
 import type { StreamMatch, StreamSource, StreamSourceKind } from '@/lib/storage';
 import { FIELD_LABEL, isValidSource, matchSource, sourceKey, sourceLabel, sourceMatches, streamQuery } from '@/lib/stream';
 import { useStreamSources } from '@/hooks/use-stream-sources';
-import { cn, formatAuthors, formatDate } from '@/lib/utils';
+import { cn, dayLabel, formatAuthors } from '@/lib/utils';
 import SimpleEditor, { categoryMatches, inputClass } from './StreamBuilder';
 
 type View = 'simple' | 'rules' | 'query';
@@ -88,7 +88,7 @@ function RuleRow({ rule, hits, previewSize, onChange, onRemove }: { rule: Stream
 }
 
 function usePreview(query: string) {
-  const [state, setState] = useState<{ query: string; papers: ArxivPaper[]; total: number; failed?: 'busy' | 'query' }>({ query: '', papers: [], total: 0 });
+  const [state, setState] = useState<{ query: string; papers: ArxivPaper[]; failed?: 'busy' | 'query' }>({ query: '', papers: [] });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!query) return;
@@ -96,27 +96,28 @@ function usePreview(query: string) {
     const timer = setTimeout(async () => {
       try {
         const data = await arxivClient.search(query, 0, ARXIV_PAGE_SIZE, true, ctl.signal);
-        if (!ctl.signal.aborted) setState({ query, papers: data.entries.slice(0, PREVIEW_SIZE), total: data.totalResults });
+        if (!ctl.signal.aborted) setState({ query, papers: data.entries.slice(0, PREVIEW_SIZE) });
       } catch (e) {
         if (ctl.signal.aborted) return;
         const failed = e instanceof ArxivError && e.status === 400 ? 'query' : 'busy';
-        setState({ query, papers: [], total: 0, failed });
+        setState({ query, papers: [], failed });
       }
     }, 1200);
     return () => { clearTimeout(timer); ctl.abort(); };
   }, [query, attempt]);
   return {
-    ...(state.query === query ? state : { papers: [], total: 0, failed: undefined }),
+    ...(state.query === query ? state : { papers: [], failed: undefined }),
     loading: Boolean(query) && state.query !== query,
     retry: () => {
-      setState({ query: '', papers: [], total: 0 });
+      setState({ query: '', papers: [] });
       setAttempt((n) => n + 1);
     },
   };
 }
 
-export default function StreamStudio({ onboarding = false }: { onboarding?: boolean }) {
+export default function StreamStudio() {
   const { sources, match: savedMatch, loaded, save } = useStreamSources();
+  const onboarding = loaded && (sources?.length ?? 0) === 0;
   const [draft, setDraft] = useState<StreamSource[]>();
   const [match, setMatch] = useState<StreamMatch>('any');
   const [view, setView] = useState<View>('simple');
@@ -147,7 +148,10 @@ export default function StreamStudio({ onboarding = false }: { onboarding?: bool
         <div className="px-6 pt-6 pb-4">
           <h1 className="text-[34px] leading-[1.05] font-medium tracking-[-0.03em]">{onboarding ? 'Build your stream.' : 'Your stream.'}</h1>
           <p className="text-[34px] leading-[1.05] font-medium tracking-[-0.03em] text-muted-foreground/60">
-            {onboarding ? 'Follow what you read; skip the rest.' : rules.length + (rules.length === 1 ? ' rule' : ' rules') + (preview.total ? ' · ' + preview.total.toLocaleString('en-US') + ' papers' : '')}
+            {onboarding ? 'Follow what you read; skip the rest.' : rules.length + (rules.length === 1 ? ' rule' : ' rules')}
+          </p>
+          <p className="mt-3 max-w-[620px] text-sm leading-relaxed text-muted-foreground">
+            A stream is the set of arXiv papers you follow. Add areas, keywords or authors, and papers matching them arrive newest first. Use Rules to exclude things or require several at once.
           </p>
           <div className="mt-5 flex items-center justify-between gap-3">
             <Segmented label="Editor" value={view} options={[['simple', 'Simple'], ['rules', 'Rules'], ['query', 'arXiv query']]} onChange={setView} />
@@ -202,7 +206,7 @@ export default function StreamStudio({ onboarding = false }: { onboarding?: bool
             ))}
           </ul>
           <div className="flex shrink-0 items-center gap-2">
-            <a href={onboarding ? '/discover' : '/'} className="rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground">{onboarding ? 'Just browse' : 'Cancel'}</a>
+            <a href="/" className="rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground">{onboarding ? 'Back' : 'Cancel'}</a>
             <button type="button" disabled={!query || (!dirty && !onboarding)} onClick={commit} className="rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-40">
               {onboarding ? 'Start reading' : 'Save stream'}
             </button>
@@ -212,25 +216,30 @@ export default function StreamStudio({ onboarding = false }: { onboarding?: bool
 
       <aside aria-label="Live preview" className="flex w-[440px] shrink-0 flex-col overflow-hidden rounded-3xl bg-anchor text-anchor-foreground">
         <div className="px-6 pt-6 pb-4">
-          <p className="text-sm text-anchor-muted">Coming in</p>
-          <p className="mt-1 text-[44px] leading-none font-light tracking-[-0.03em] tabular">{preview.failed ? '—' : preview.loading ? '…' : preview.total.toLocaleString('en-US')}</p>
-          <p className="mt-1 text-xs text-anchor-muted">{query ? 'papers match, newest first' : 'Pick something to follow to see papers here.'}</p>
+          <p className="text-[22px] leading-tight font-medium tracking-[-0.02em]">Coming in</p>
+          <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-anchor-muted">{!query ? 'Nothing yet' : preview.failed === 'busy' ? 'Waiting for arXiv' : preview.failed === 'query' ? 'Check your query' : preview.loading ? 'Checking arXiv…' : preview.papers.length ? 'Newest ' + preview.papers.length + ' matches' : 'No matches'}</p>
+          <p className="mt-1 text-xs text-anchor-muted">{query ? 'Updates as you edit.' : 'Pick something to follow to see its newest papers here.'}</p>
         </div>
         <ol className={cn('min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-3 transition-opacity', preview.loading && 'opacity-50')}>
           {preview.failed === 'query' && <li className="px-3 text-sm text-anchor-muted">arXiv didn't accept this query. Check the syntax.</li>}
           {preview.failed === 'busy' && <li className="px-3 text-sm text-anchor-muted">Couldn’t load from arXiv. <button type="button" className="underline" onClick={preview.retry}>Retry</button></li>}
-          {preview.papers.map((p) => {
+          {preview.papers.map((p, i) => {
             const via = matchSource(p, rules);
+            const day = dayLabel(p.published);
+            const newDay = i === 0 || dayLabel(preview.papers[i - 1].published) !== day;
             return (
-              <li key={p.shortId} className="rounded-2xl bg-anchor-foreground/[0.06] px-4 py-3">
+              <li key={p.shortId}>
+                {newDay && <p className="px-1 pt-2 pb-1.5 text-xs text-anchor-muted">{day}</p>}
+                <div className="rounded-2xl bg-anchor-foreground/[0.06] px-4 py-3">
                 <div className="flex items-center gap-2 text-[11px] text-anchor-muted tabular">
                   <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: categoryColor(p.category) }} />
                   <span>{p.category}</span>
-                  <span>{formatDate(p.published)}</span>
+                  <span className="font-mono">{p.shortId}</span>
                   {via && <span className="truncate">via {sourceLabel(via)}</span>}
                 </div>
                 <p className="mt-1 line-clamp-2 text-sm font-medium leading-snug">{p.title}</p>
                 <p className="mt-0.5 truncate text-xs text-anchor-muted">{formatAuthors(p.authors, 2)}</p>
+                </div>
               </li>
             );
           })}
