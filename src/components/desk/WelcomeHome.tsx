@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ArxivPaper } from '@/lib/arxiv';
+import { arxivClient } from '@/lib/arxiv-client';
 import { CATEGORY_MAP, FEATURED_CATEGORIES, categoryColor, categoryGroup, type CategoryGroup } from '@/lib/categories';
 import { cn, dayLabel, formatAuthors } from '@/lib/utils';
 
@@ -36,9 +37,8 @@ export default function WelcomeHome() {
   useEffect(() => {
     const ctl = new AbortController();
     setFailed(false);
-    fetch('/api/search.json?raw=1&max_results=' + SAMPLE_SIZE + '&q=' + encodeURIComponent(SAMPLE_QUERY), { signal: ctl.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
-      .then((data: { entries: ArxivPaper[] }) => setPapers(data.entries))
+    arxivClient.search(SAMPLE_QUERY, 0, SAMPLE_SIZE, true, ctl.signal)
+      .then(({ entries }) => { if (!ctl.signal.aborted) setPapers(entries); })
       .catch(() => { if (!ctl.signal.aborted) setFailed(true); });
     return () => ctl.abort();
   }, [attempt]);

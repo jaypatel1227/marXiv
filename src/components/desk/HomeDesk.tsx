@@ -10,5 +10,5 @@ export default function HomeDesk() {
   if (sources.length === 0) return <WelcomeHome />;
 
   const query = streamQuery(sources, match);
-  return <ReadingDesk key={query} source={{ kind: 'stream', sources }} query={query} initialPapers={[]} totalResults={Infinity} />;
+  return <ReadingDesk key={query} source={{ kind: 'stream', sources }} query={query} />;
 }

@@ -2,28 +2,15 @@
 import Layout from '../layouts/Layout.astro';
 import ReadingDesk from '../components/desk/ReadingDesk';
 import SearchBar from '../components/SearchBar';
-import { searchPapers, type ArxivPaper } from '../lib/arxiv';
 
 const q = (Astro.url.searchParams.get('q') || '').trim();
 
-let entries: ArxivPaper[] = [];
-let totalResults = 0;
-
-if (q) {
-    try {
-        const result = await searchPapers(q, 0, 25);
-        entries = result.entries;
-        totalResults = result.totalResults;
-    } catch (e) {
-        console.error(e);
-    }
-}
 const selected = Astro.url.searchParams.get('p') ?? undefined;
 ---
 
 {q ? (
 <Layout title={`${q} · Search · marXiv`} fullBleed>
-    <ReadingDesk client:load source={{ kind: 'search', query: q }} query={q} initialPapers={entries} totalResults={totalResults} initialSelectedId={selected} />
+    <ReadingDesk client:load source={{ kind: 'search', query: q }} query={q} initialSelectedId={selected} />
 </Layout>
 ) : (
 <Layout title={q ? `${q} · Search · marXiv` : 'Search · marXiv'}>

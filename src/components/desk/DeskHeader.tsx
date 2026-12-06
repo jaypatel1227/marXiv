@@ -29,12 +29,14 @@ export default function DeskHeader({ source, readingCount }: DeskHeaderProps) {
         </a>
       ) : source.kind === 'category' ? (
         <CategoryPicker current={source.id} />
+      ) : source.kind === 'paper' ? (
+        <h1 className="text-[22px] font-medium">arXiv:{source.id}</h1>
       ) : (
         <h1 className="truncate text-[22px] font-medium tracking-[-0.02em]">“{source.query}”</h1>
       )}
-      <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-muted-foreground/70 tabular">
-        {subtitle}
-      </p>
+      {source.kind !== 'paper' && (
+        <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-muted-foreground/70 tabular">{subtitle}</p>
+      )}
       <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground tabular">
         {source.kind === 'stream' ? (
           <span className="flex min-w-0 flex-wrap gap-1">
@@ -46,7 +48,7 @@ export default function DeskHeader({ source, readingCount }: DeskHeaderProps) {
             ))}
           </span>
         ) : (
-          <>
+          source.kind !== 'paper' && <>
             <span className="min-w-0 truncate">{source.kind === 'category' ? <span className="font-mono">{source.id}</span> : 'Search results, newest first'}</span>
             {follow && sources && (
               <button type="button" aria-pressed={following} onClick={() => toggle(follow)}

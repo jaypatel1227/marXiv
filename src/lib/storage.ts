@@ -34,6 +34,7 @@ export interface SettingsSchema {
   readingShelf: Record<string, ShelfEntry>;
   streamSources: StreamSource[];
   streamMatch: StreamMatch;
+  arxivEndpoint: string;
 }
 
 export type StreamMatch = 'any' | 'all';

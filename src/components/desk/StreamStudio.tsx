@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import type { ArxivPaper } from '@/lib/arxiv';
+import { ArxivError, type ArxivPaper } from '@/lib/arxiv';
+import { ARXIV_PAGE_SIZE, arxivClient } from '@/lib/arxiv-client';
 import { CATEGORY_MAP, categoryColor } from '@/lib/categories';
 import type { StreamMatch, StreamSource, StreamSourceKind } from '@/lib/storage';
 import { FIELD_LABEL, isValidSource, matchSource, sourceKey, sourceLabel, sourceMatches, streamQuery } from '@/lib/stream';
@@ -87,30 +88,31 @@ function RuleRow({ rule, hits, previewSize, onChange, onRemove }: { rule: Stream
 }
 
 function usePreview(query: string) {
-  const [state, setState] = useState<{ query: string; papers: ArxivPaper[]; total: number; failed?: 'busy' | 'query' }>({ query: '', papers: [], total: 0 });
+  const [state, setState] = useState<{ query: string; papers: ArxivPaper[]; failed?: 'busy' | 'query' }>({ query: '', papers: [] });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!query) return;
     const ctl = new AbortController();
-    let retry: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch('/api/search.json?raw=1&max_results=' + PREVIEW_SIZE + '&q=' + encodeURIComponent(query), { signal: ctl.signal });
-        if (res.status === 503) {
-          setState((s) => ({ ...s, query, failed: 'busy' }));
-          retry = setTimeout(() => setAttempt((n) => n + 1), 5000);
-          return;
-        }
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data: { entries: ArxivPaper[]; totalResults: number } = await res.json();
-        setState({ query, papers: data.entries, total: data.totalResults });
+        const data = await arxivClient.search(query, 0, ARXIV_PAGE_SIZE, true, ctl.signal);
+        if (!ctl.signal.aborted) setState({ query, papers: data.entries.slice(0, PREVIEW_SIZE) });
       } catch (e) {
-        if (!ctl.signal.aborted) setState({ query, papers: [], total: 0, failed: 'query' });
+        if (ctl.signal.aborted) return;
+        const failed = e instanceof ArxivError && e.status === 400 ? 'query' : 'busy';
+        setState({ query, papers: [], failed });
       }
     }, 1200);
-    return () => { clearTimeout(timer); if (retry) clearTimeout(retry); ctl.abort(); };
+    return () => { clearTimeout(timer); ctl.abort(); };
   }, [query, attempt]);
-  return { ...state, loading: Boolean(query) && state.query !== query };
+  return {
+    ...(state.query === query ? state : { papers: [], failed: undefined }),
+    loading: Boolean(query) && state.query !== query,
+    retry: () => {
+      setState({ query: '', papers: [] });
+      setAttempt((n) => n + 1);
+    },
+  };
 }
 
 export default function StreamStudio() {
@@ -215,12 +217,12 @@ export default function StreamStudio() {
       <aside aria-label="Live preview" className="flex max-h-[80vh] w-full shrink-0 flex-col overflow-hidden rounded-3xl bg-anchor text-anchor-foreground lg:max-h-none lg:w-[440px]">
         <div className="px-6 pt-6 pb-4">
           <p className="text-[22px] leading-tight font-medium tracking-[-0.02em]">Coming in</p>
-          <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-anchor-muted">{!query ? 'Nothing yet' : preview.failed === 'busy' ? 'Waiting for arXiv' : preview.loading ? 'Checking arXiv…' : preview.papers.length ? 'Newest ' + preview.papers.length + ' matches' : 'No matches'}</p>
+          <p className="text-[22px] leading-tight font-medium tracking-[-0.02em] text-anchor-muted">{!query ? 'Nothing yet' : preview.failed === 'busy' ? 'Waiting for arXiv' : preview.failed === 'query' ? 'Check your query' : preview.loading ? 'Checking arXiv…' : preview.papers.length ? 'Newest ' + preview.papers.length + ' matches' : 'No matches'}</p>
           <p className="mt-1 text-xs text-anchor-muted">{query ? 'Updates as you edit.' : 'Pick something to follow to see its newest papers here.'}</p>
         </div>
         <ol className={cn('min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-3 transition-opacity', preview.loading && 'opacity-50')}>
           {preview.failed === 'query' && <li className="px-3 text-sm text-anchor-muted">arXiv didn't accept this query. Check the syntax.</li>}
-          {preview.failed === 'busy' && <li className="px-3 text-sm text-anchor-muted">arXiv is rate-limiting requests. Retrying in a few seconds.</li>}
+          {preview.failed === 'busy' && <li className="px-3 text-sm text-anchor-muted">Couldn’t load from arXiv. <button type="button" className="underline" onClick={preview.retry}>Retry</button></li>}
           {preview.papers.map((p, i) => {
             const via = matchSource(p, rules);
             const day = dayLabel(p.published);

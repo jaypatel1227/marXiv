@@ -1,6 +1,4 @@
-import { XMLParser } from 'fast-xml-parser';
-
-const API_URL = 'http://export.arxiv.org/api/query';
+const API_URL = 'https://export.arxiv.org/api/query';
 
 export interface ArxivPaper {
   id: string; // The full ID, e.g. "http://arxiv.org/abs/2103.12345"
@@ -26,23 +24,45 @@ export interface ArxivResponse {
   startIndex: number;
   itemsPerPage: number;
   entries: ArxivPaper[];
-  /** HTTP status from arXiv when it refused the request (e.g. 429 rate limit). */
-  upstreamStatus?: number;
 }
 
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: '@_',
-});
+export class ArxivError extends Error {
+  constructor(readonly status: number, readonly retryAfter: string | null = null) {
+    super(`arXiv request failed (${status})`);
+  }
+}
 
-function parseEntry(entry: any): ArxivPaper {
+type AtomText = string | { '#text'?: string };
+interface AtomEntry {
+  id: string;
+  title: AtomText;
+  summary: AtomText;
+  published: string;
+  updated: string;
+  author?: { name: AtomText } | { name: AtomText }[];
+  link?: AtomLink | AtomLink[];
+  category?: AtomCategory | AtomCategory[];
+}
+interface AtomLink {
+  '@_rel': string;
+  '@_href': string;
+  '@_type'?: string;
+  '@_title'?: string;
+}
+interface AtomCategory {
+  '@_term': string;
+}
+
+let parser: Promise<import('fast-xml-parser').XMLParser> | undefined;
+
+function parseEntry(entry: AtomEntry): ArxivPaper {
     // Authors
     let authorsRaw = entry.author;
     if (!authorsRaw) authorsRaw = [];
     if (!Array.isArray(authorsRaw)) {
         authorsRaw = [authorsRaw];
     }
-    const authors = authorsRaw.map((a: any) => typeof a.name === 'string' ? a.name : a.name['#text'] || '');
+    const authors = authorsRaw.map((a) => typeof a.name === 'string' ? a.name : a.name['#text'] || '');
 
     // Links
     let linksRaw = entry.link;
@@ -50,14 +70,14 @@ function parseEntry(entry: any): ArxivPaper {
     if (!Array.isArray(linksRaw)) {
         linksRaw = [linksRaw];
     }
-    const links = linksRaw.map((link: any) => ({
+    const links = linksRaw.map((link) => ({
       rel: link['@_rel'],
       href: link['@_href'],
       type: link['@_type'],
       title: link['@_title'],
     }));
 
-    const pdfLink = links.find((l: any) => l.title === 'pdf' || l.type === 'application/pdf' || l.rel === 'related')?.href;
+    const pdfLink = links.find((l) => l.title === 'pdf' || l.type === 'application/pdf' || l.rel === 'related')?.href;
 
     const id = entry.id;
     // Extract short ID from the id url (http://arxiv.org/abs/xxxx.xxxxx) or (http://arxiv.org/abs/math/0510097)
@@ -98,7 +118,7 @@ function parseEntry(entry: any): ArxivPaper {
 
 function formatQuery(query: string): string {
   // regex to match phrases in quotes or single words
-  const regex = /"[^"]+"|\S+/g;
+  const regex = /(?:[^\s"]+:)?"[^"]+"|\S+/g;
   const tokens = query.match(regex) || [];
 
   const operators = ['AND', 'OR', 'ANDNOT'];
@@ -132,10 +152,9 @@ function formatQuery(query: string): string {
   return result.join(' ');
 }
 
-// raw: query is already in arXiv API syntax (used for composed streams).
-export async function searchPapers(query: string, start = 0, maxResults = 10, raw = false): Promise<ArxivResponse> {
+export function searchParams(query: string, start: number, maxResults: number, raw: boolean): URLSearchParams {
   const formattedQuery = raw ? query : formatQuery(query);
-  const params = new URLSearchParams({
+  return new URLSearchParams({
     search_query: formattedQuery,
     start: start.toString(),
     max_results: maxResults.toString(),
@@ -143,74 +162,50 @@ export async function searchPapers(query: string, start = 0, maxResults = 10, ra
     sortOrder: 'descending',
   });
 
-  try {
-    const response = await fetch(`${API_URL}?${params.toString()}`);
-    if (!response.ok) {
-        console.error(`arXiv API error: ${response.status} ${response.statusText}`);
-        return { totalResults: 0, startIndex: start, itemsPerPage: maxResults, entries: [], upstreamStatus: response.status };
-    }
-
-    const xml = await response.text();
-    const result = parser.parse(xml);
-    const feed = result.feed;
-
-    if (!feed) {
-        return {
-        totalResults: 0,
-        startIndex: start,
-        itemsPerPage: maxResults,
-        entries: [],
-        };
-    }
-
-    const totalResults = parseInt(feed['opensearch:totalResults']);
-    const startIndex = parseInt(feed['opensearch:startIndex']);
-    const itemsPerPage = parseInt(feed['opensearch:itemsPerPage']);
-
-    let entriesRaw = feed.entry;
-    if (!entriesRaw) {
-        entriesRaw = [];
-    } else if (!Array.isArray(entriesRaw)) {
-        entriesRaw = [entriesRaw];
-    }
-
-    const entries = entriesRaw.map(parseEntry);
-
-    return {
-        totalResults,
-        startIndex,
-        itemsPerPage,
-        entries,
-    };
-  } catch (error) {
-      console.error("Error fetching from arXiv:", error);
-      return { totalResults: 0, startIndex: start, itemsPerPage: maxResults, entries: [] };
-  }
 }
 
-export async function getPaperById(id: string): Promise<ArxivPaper | null> {
-    const params = new URLSearchParams({
-        id_list: id,
-    });
-    try {
-        const response = await fetch(`${API_URL}?${params.toString()}`);
-        if (!response.ok) {
-            return null;
-        }
-        const xml = await response.text();
-        const result = parser.parse(xml);
-        const feed = result.feed;
+export async function parseArxivFeed(xml: string): Promise<ArxivResponse> {
+  parser ??= import('fast-xml-parser').then(({ XMLParser }) => new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: '@_',
+    parseTagValue: false,
+  }));
+  const { feed }: { feed?: {
+    'opensearch:totalResults': AtomText;
+    'opensearch:startIndex': AtomText;
+    'opensearch:itemsPerPage': AtomText;
+    entry?: AtomEntry | AtomEntry[];
+  } } = (await parser).parse(xml);
+  if (!feed) throw new ArxivError(502);
+  const number = (value: AtomText | undefined) => Number(typeof value === 'string' ? value : value?.['#text']);
+  const totalResults = number(feed['opensearch:totalResults']);
+  const startIndex = number(feed['opensearch:startIndex']);
+  const itemsPerPage = number(feed['opensearch:itemsPerPage']);
+  if (![totalResults, startIndex, itemsPerPage].every((value) => Number.isSafeInteger(value) && value >= 0)) {
+    throw new ArxivError(502);
+  }
+  const raw = Array.isArray(feed.entry) ? feed.entry : feed.entry ? [feed.entry] : [];
+  if (raw.some((entry) => typeof entry.id === 'string' && entry.id.includes('/api/errors'))) throw new ArxivError(400);
+  return { totalResults, startIndex, itemsPerPage, entries: raw.map(parseEntry) };
+}
 
-        if (!feed || !feed.entry) return null;
+export async function fetchArxivFeed(params: URLSearchParams): Promise<ArxivResponse> {
+  const response = await fetch(`${API_URL}?${params}`);
+  if (!response.ok) throw new ArxivError(response.status, response.headers.get('Retry-After'));
+  return parseArxivFeed(await response.text());
+}
 
-        let entry = feed.entry;
-        if (Array.isArray(entry)) entry = entry[0];
+export const ARXIV_CACHE_SECONDS = 300;
 
-        return parseEntry(entry);
-    } catch (error) {
-        console.error("Error fetching paper by ID:", error);
-        return null;
-    }
+export function arxivProxyError(error: unknown): Response {
+  const status = error instanceof ArxivError ? error.status : 502;
+  const busy = status === 429 || status === 503;
+  const headers = new Headers({ 'Cache-Control': 'no-store' });
+  if (busy && error instanceof ArxivError && error.retryAfter) headers.set('Retry-After', error.retryAfter);
+  return Response.json({ error: busy ? 'arXiv is busy' : 'arXiv request failed' }, {
+    status: busy ? 503 : status === 400 ? 400 : 502,
+    headers,
+  });
 }
 
 

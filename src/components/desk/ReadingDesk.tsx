@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ArxivPaper, PaperSection } from '@/lib/arxiv';
+import { ARXIV_PAGE_SIZE, arxivClient } from '@/lib/arxiv-client';
 import { getAllNotes, type PaperNote, type ShelfStatus } from '@/lib/storage';
 import { baseId, useReadPapers } from '@/hooks/use-read-papers';
 import { useShelf } from '@/hooks/use-shelf';
@@ -14,31 +15,29 @@ import PaperPane, { bibtex, pdfUrl, type PaneMode } from './PaperPane';
 import { STATUS_LABEL, ShelfCard, StreamCard } from './PaperCards';
 import ShortcutsDialog, { Kbd } from './ShortcutsDialog';
 
-export type DeskSource = { kind: 'category'; id: string } | { kind: 'search'; query: string } | { kind: 'stream'; sources: StreamSource[] };
+export type DeskSource = { kind: 'category'; id: string } | { kind: 'search'; query: string } | { kind: 'stream'; sources: StreamSource[] } | { kind: 'paper'; id: string };
 
 interface ReadingDeskProps {
   source: DeskSource;
   query: string;
-  initialPapers: ArxivPaper[];
-  totalResults: number;
   initialSelectedId?: string;
 }
 
 type Tab = 'stream' | 'shelf' | 'notes';
 
-const PAGE_SIZE = 25;
 const NOTES_EVENT = 'marxiv-notes-update';
 const SHELF_ORDER: ShelfStatus[] = ['reading', 'queued', 'done'];
 const titleComponents = { p: 'span' as const };
 
-export default function ReadingDesk({ source, query, initialPapers, totalResults, initialSelectedId }: ReadingDeskProps) {
+export default function ReadingDesk({ source, query, initialSelectedId }: ReadingDeskProps) {
   const [tab, setTab] = useState<Tab>('stream');
-  const [papers, setPapers] = useState(initialPapers);
-  const [total, setTotal] = useState(totalResults);
+  const [papers, setPapers] = useState<ArxivPaper[]>([]);
+  const [total, setTotal] = useState<number>();
+  const [offset, setOffset] = useState(0);
   const [showPaper, setShowPaper] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | undefined>(initialSelectedId ?? initialPapers[0]?.shortId);
+  const [selectedId, setSelectedId] = useState(initialSelectedId);
   const [mode, setMode] = useState<PaneMode>('overview');
   const [anchor, setAnchor] = useState<string>();
   const [unseenOnly, setUnseenOnly] = useState(false);
@@ -51,10 +50,10 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
   const { shelf, get: shelfEntry, setStatus, toggleSection, recordSectionCount } = useShelf();
   const { setTheme } = useStorage();
   const listRef = useRef<HTMLDivElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  const pagePending = useRef(false);
   const notesInputRef = useRef<HTMLTextAreaElement>(null);
 
-  const hasMore = papers.length < total;
+  const hasMore = total !== undefined && offset < total;
 
   const loadAnnotated = useCallback(async () => {
     try {
@@ -82,43 +81,49 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
     return SHELF_ORDER.map((status) => [status, entries.filter((e) => e.status === status)] as const).filter(([, list]) => list.length);
   }, [shelf]);
 
-  const loadMore = useCallback(async () => {
-    if (loading) return;
+  const loadMore = useCallback(async (signal?: AbortSignal) => {
+    if (pagePending.current) return;
+    pagePending.current = true;
     setLoading(true);
     setFailed(false);
     try {
-      const res = await fetch(`/api/search.json?q=${encodeURIComponent(query)}&start=${papers.length}&max_results=${PAGE_SIZE}${source.kind === 'stream' ? '&raw=1' : ''}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: { entries: ArxivPaper[]; totalResults: number } = await res.json();
+      if (source.kind === 'paper') {
+        const paper = await arxivClient.paper(source.id, signal);
+        if (signal?.aborted) return;
+        setPapers(paper ? [paper] : []);
+        setTotal(paper ? 1 : 0);
+        setOffset(1);
+        setSelectedId(paper?.shortId);
+        return;
+      }
+      const data = await arxivClient.search(query, offset, ARXIV_PAGE_SIZE, source.kind !== 'search', signal);
+      if (signal?.aborted) return;
       setPapers((prev) => {
         const seen = new Set(prev.map((p) => p.shortId));
         return [...prev, ...data.entries.filter((p) => !seen.has(p.shortId))];
       });
-      setTotal(data.entries.length ? data.totalResults : papers.length);
+      setOffset(data.entries.length ? offset + data.entries.length : data.totalResults);
+      setTotal(data.totalResults);
       setSelectedId((id) => id ?? data.entries[0]?.shortId);
-    } catch (e) {
-      console.error(e);
-      setFailed(true);
+    } catch {
+      if (!signal?.aborted) setFailed(true);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        pagePending.current = false;
+        setLoading(false);
+      }
     }
-  }, [loading, papers.length, query, source.kind]);
+  }, [offset, query, source]);
 
   useEffect(() => {
-    if (initialPapers.length === 0) loadMore();
+    const controller = new AbortController();
+    loadMore(controller.signal);
+    return () => {
+      controller.abort();
+      pagePending.current = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    const target = sentinelRef.current;
-    if (!target || tab !== 'stream') return;
-    const observer = new IntersectionObserver(
-      (entries) => { if (entries[0].isIntersecting && hasMore && !failed) loadMore(); },
-      { root: listRef.current, rootMargin: '600px' }
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [hasMore, failed, loadMore, tab]);
 
   const streamRows = useMemo(
     () => (unseenOnly ? papers.filter((p) => !isRead(p.shortId) || p.shortId === selectedId) : papers),
@@ -131,7 +136,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
   }, [tab, streamRows, shelfGroups, annotated]);
 
   useEffect(() => {
-    if (ids.length && (!selectedId || !ids.includes(selectedId))) setSelectedId(ids[0]);
+    if (ids.length && (!selectedId || ((tab !== 'stream' || selectedId !== initialSelectedId) && !ids.includes(selectedId)))) setSelectedId(ids[0]);
     // Only re-anchor when the visible list itself changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, ids.length]);
@@ -141,14 +146,13 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
   const selectedEntry = selectedId ? shelfEntry(selectedId) : undefined;
 
   useEffect(() => {
-    if (!selectedId || selectedPaper) return;
-    let cancelled = false;
-    fetch(`/api/paper.json?id=${encodeURIComponent(selectedId)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((paper: ArxivPaper | null) => { if (paper && !cancelled) setFetched((f) => ({ ...f, [selectedId]: paper })); })
-      .catch(console.error);
-    return () => { cancelled = true; };
-  }, [selectedId, selectedPaper]);
+    if (!selectedId || selectedPaper || (tab === 'stream' && total === undefined)) return;
+    const controller = new AbortController();
+    arxivClient.paper(selectedId, controller.signal)
+      .then((paper) => { if (paper && !controller.signal.aborted) setFetched((f) => ({ ...f, [selectedId]: paper })); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [selectedId, selectedPaper, tab, total]);
 
   useEffect(() => {
     if (selectedPaper && html) recordSectionCount(selectedPaper, html.sections.length);
@@ -171,8 +175,7 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
     const index = selectedId ? ids.indexOf(selectedId) : -1;
     const next = Math.min(ids.length - 1, Math.max(0, index + delta));
     setSelectedId(ids[next]);
-    if (tab === 'stream' && next >= ids.length - 3 && hasMore && !failed) loadMore();
-  }, [ids, selectedId, tab, hasMore, failed, loadMore]);
+  }, [ids, selectedId]);
 
   const copyBibtex = useCallback(() => {
     if (!selectedPaper) return;
@@ -238,7 +241,6 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
   }, [move, html, selectedId, selectedPaper, toggleRead, toggleStatus, copyBibtex, setTheme]);
 
   const openPaper = (id: string) => { setSelectedId(id); setShowPaper(true); };
-  const unseenCount = papers.filter((p) => !isRead(p.shortId)).length;
   const shelfCount = Object.keys(shelf).length;
   const readingCount = Object.values(shelf).filter((e) => e.status === 'reading').length;
 
@@ -289,10 +291,12 @@ export default function ReadingDesk({ source, query, initialPapers, totalResults
                   </Fragment>
                 );
               })}
-              <div ref={sentinelRef} className="px-4 py-5 text-center text-xs text-muted-foreground">
-                {loading ? 'Loading earlier papers…' : failed ? (
-                  <button onClick={loadMore} className="underline underline-offset-2 hover:text-foreground">arXiv didn’t respond. Retry</button>
-                ) : !hasMore ? 'That’s everything.' : papers.length ? 'Back to ' + dayLabel(papers[papers.length - 1].published) + '. Scroll for earlier papers.' : null}
+              <div className="px-4 py-5 text-center text-xs text-muted-foreground">
+                {loading ? 'Loading earlier papers…' : failed || hasMore ? (
+                  <button type="button" onClick={() => loadMore()} className="underline underline-offset-2 hover:text-foreground">
+                    {failed ? 'arXiv didn’t respond. Retry' : 'Load more papers'}
+                  </button>
+                ) : total === 0 ? 'No papers found' : total !== undefined && source.kind !== 'paper' ? 'That’s everything.' : null}
               </div>
             </>
           )}
