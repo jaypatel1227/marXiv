@@ -1,4 +1,5 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PaperCitation } from '@/lib/agent/citations';
 import type { ArxivPaper, PaperSection } from '@/lib/arxiv';
 import { ARXIV_PAGE_SIZE, arxivClient } from '@/lib/arxiv-client';
 import { getAllNotes, type PaperNote, type ShelfStatus } from '@/lib/storage';
@@ -14,6 +15,9 @@ import MarkdownRenderer from '../MarkdownRenderer';
 import PaperPane, { bibtex, pdfUrl, type PaneMode } from './PaperPane';
 import { STATUS_LABEL, ShelfCard, StreamCard } from './PaperCards';
 import ShortcutsDialog, { Kbd } from './ShortcutsDialog';
+import { queueRecommendation, type AgentView } from './agent-ui';
+
+const AgentWorkspace = lazy(() => import('./AgentWorkspace'));
 
 export type DeskSource = { kind: 'category'; id: string } | { kind: 'search'; query: string } | { kind: 'stream'; sources: StreamSource[] } | { kind: 'paper'; id: string };
 
@@ -34,7 +38,7 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
   const [papers, setPapers] = useState<ArxivPaper[]>([]);
   const [total, setTotal] = useState<number>();
   const [offset, setOffset] = useState(0);
-  const [showPaper, setShowPaper] = useState(false);
+  const [showPaper, setShowPaper] = useState(source.kind === 'paper');
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [selectedId, setSelectedId] = useState(initialSelectedId);
@@ -45,6 +49,12 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
   const [annotated, setAnnotated] = useState<PaperNote[]>([]);
   const [fetched, setFetched] = useState<Record<string, ArxivPaper>>({});
   const [copied, setCopied] = useState(false);
+  const [agentView, setAgentView] = useState<AgentView>(null);
+  const [chatPaper, setChatPaper] = useState<ArxivPaper>();
+  const [hasReviewed, setHasReviewed] = useState(false);
+  const [citationTarget, setCitationTarget] = useState<PaperCitation>();
+  const [returnFrom, setReturnFrom] = useState<'chat' | 'stream'>();
+  const agentLauncher = useRef<HTMLElement | null>(null);
 
   const { isRead, markRead, toggleRead } = useReadPapers();
   const { shelf, get: shelfEntry, setStatus, toggleSection, recordSectionCount } = useShelf();
@@ -166,9 +176,14 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
     url.searchParams.set('p', selectedId);
     window.history.replaceState(null, '', url);
     listRef.current?.querySelector(`[data-id="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: 'nearest' });
-    const timer = window.setTimeout(() => markRead(selectedId), 1500);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const timer = (showPaper || window.matchMedia('(min-width: 1024px)').matches)
+      ? window.setTimeout(() => markRead(selectedId), 1500) : undefined;
     return () => window.clearTimeout(timer);
-  }, [selectedId, markRead]);
+  }, [selectedId, markRead, showPaper]);
 
   const move = useCallback((delta: number) => {
     if (!ids.length) return;
@@ -199,12 +214,21 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
     setMode('paper');
   }, [html]);
 
+  useEffect(() => {
+    if (!citationTarget || citationTarget.paperId !== selectedId || !selectedPaper) return;
+    if (citationTarget.source === 'html-section' && htmlLoading) return;
+    if (citationTarget.source === 'html-section' && html) openAnchor(citationTarget.anchorId);
+    else { setAnchor(undefined); setMode('overview'); }
+    setCitationTarget(undefined);
+  }, [citationTarget, selectedId, selectedPaper, html, htmlLoading, openAnchor]);
+
   const onToggleSection = useCallback((section: PaperSection) => {
     if (selectedPaper && html) toggleSection(selectedPaper, section, html.sections.length);
   }, [selectedPaper, html, toggleSection]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement | null)?.closest('[data-agent-surface]')) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); document.getElementById('global-search')?.focus(); return; }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement;
@@ -240,13 +264,55 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
     return () => window.removeEventListener('keydown', onKey);
   }, [move, html, selectedId, selectedPaper, toggleRead, toggleStatus, copyBibtex, setTheme]);
 
-  const openPaper = (id: string) => { setSelectedId(id); setShowPaper(true); };
+  const openPaper = (id: string) => { setCitationTarget(undefined); setReturnFrom(undefined); setSelectedId(id); setShowPaper(true); };
+  const openChat = (paper: ArxivPaper, trigger?: HTMLElement) => {
+    if (trigger) agentLauncher.current = trigger;
+    setChatPaper(paper);
+    setAgentView('chat');
+  };
+  const resumeChat = (trigger: HTMLElement) => {
+    if (!chatPaper) return;
+    setReturnFrom(undefined);
+    openChat(chatPaper, trigger);
+  };
+  const closeAgent = () => {
+    if (agentView === 'stream' && !window.matchMedia('(min-width: 1024px)').matches) setShowPaper(false);
+    setAgentView(null);
+    requestAnimationFrame(() => {
+      if (agentLauncher.current?.getClientRects().length) agentLauncher.current.focus();
+      else document.getElementById('desk-selected-paper')?.focus();
+    });
+  };
+  const openFromAgent = (paperId: string, origin: 'chat' | 'stream') => {
+    openPaper(paperId);
+    if (!window.matchMedia('(min-width: 1024px)').matches) {
+      setReturnFrom(origin);
+      setAgentView(null);
+      requestAnimationFrame(() => document.getElementById('desk-selected-paper')?.focus());
+    }
+  };
+  const jumpToCitation = (citation: PaperCitation) => {
+    openFromAgent(citation.paperId, 'chat');
+    setCitationTarget(citation);
+  };
+  const workspace = (chatPaper || hasReviewed) && (
+    <Suspense fallback={agentView && <p role="status" className="p-5 text-sm text-muted-foreground">Opening workspace…</p>}>
+      <AgentWorkspace view={agentView} chatPaper={chatPaper} streamPapers={source.kind === 'stream' ? papers : undefined} showStream={hasReviewed}
+        paperContext={chatPaper?.shortId !== selectedId ? 'Attached paper' : htmlLoading ? 'Checking full text…' : html ? 'Full text available' : 'Abstract only'}
+        readerMatchesChat={chatPaper?.shortId === selectedId}
+        onClose={closeAgent} onCitation={jumpToCitation} onOpen={paper => openFromAgent(paper.shortId, 'stream')}
+        onAsk={paper => { openPaper(paper.shortId); openChat(paper); }}
+        onSave={paper => queueRecommendation(paper, shelfEntry(paper.shortId)?.status, setStatus)}
+        isSaved={paperId => Boolean(shelfEntry(paperId))}
+      />
+    </Suspense>
+  );
   const shelfCount = Object.keys(shelf).length;
   const readingCount = Object.values(shelf).filter((e) => e.status === 'reading').length;
 
   return (
     <div className="flex min-h-0 flex-1">
-      <aside className={cn('w-full shrink-0 flex-col lg:flex lg:w-[400px]', showPaper ? 'hidden' : 'flex')}>
+      <aside className={cn('w-full shrink-0 flex-col lg:flex lg:w-[400px]', showPaper || agentView ? 'hidden' : 'flex')}>
         <div className="px-4 pt-4 pb-3">
           <DeskHeader source={source} readingCount={readingCount} />
 
@@ -254,16 +320,20 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
             <TabButton active={tab === 'stream'} onClick={() => setTab('stream')} label="Stream" />
             <TabButton active={tab === 'shelf'} onClick={() => setTab('shelf')} label="Shelf" count={shelfCount} />
             <TabButton active={tab === 'notes'} onClick={() => setTab('notes')} label="Notes" count={annotated.length} />
-            {tab === 'stream' && (
-              <button
-                aria-pressed={unseenOnly}
-                onClick={() => setUnseenOnly((v) => !v)}
-                className={cn('ml-auto rounded-full px-2.5 py-1 text-xs transition-colors', unseenOnly ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}
-              >
+          </div>
+          {tab === 'stream' && (
+            <div className="mt-2 flex justify-end gap-2">
+              <button type="button" aria-pressed={unseenOnly} onClick={() => setUnseenOnly((v) => !v)}
+                className={cn('rounded-full border border-border px-3 py-1.5 text-xs transition-colors', unseenOnly ? 'bg-foreground text-background' : 'bg-surface text-muted-foreground hover:text-foreground')}>
                 New only <span className="font-mono opacity-60">u</span>
               </button>
-            )}
-          </div>
+              {source.kind === 'stream' && <button type="button" disabled={!papers.length} aria-expanded={agentView === 'stream'}
+                onClick={event => { agentLauncher.current = event.currentTarget; setHasReviewed(true); setAgentView('stream'); }}
+                className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-brand hover:bg-note disabled:opacity-50">
+                Review stream
+              </button>}
+            </div>
+          )}
         </div>
 
         <div ref={listRef} role="listbox" aria-label="Papers" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-3">
@@ -351,8 +421,14 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
         </button>
       </aside>
 
-      <div className={cn('min-h-0 min-w-0 flex-1 flex-col lg:flex', showPaper ? 'flex' : 'hidden')}>
-      <button type="button" onClick={() => setShowPaper(false)} className="mx-3 mt-3 self-start rounded-full bg-surface px-3 py-1.5 text-sm ring-1 ring-border lg:hidden">Back to papers</button>
+      <div className={cn('min-h-0 min-w-0 flex-1 flex-col lg:flex', showPaper || agentView ? 'flex' : 'hidden')}>
+      {returnFrom === 'chat' && !agentView ? (
+        <div className="flex items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2 lg:hidden">
+          <button type="button" className="rounded-full border border-brand/25 bg-brand/5 px-3 py-1.5 text-sm font-medium text-brand"
+            onClick={event => resumeChat(event.currentTarget)}>Back to chat</button>
+          <span className="text-xs text-muted-foreground">Checking a citation</span>
+        </div>
+      ) : <button type="button" onClick={() => { setShowPaper(false); setReturnFrom(undefined); }} className={cn('mx-3 mt-3 self-start rounded-full bg-surface px-3 py-1.5 text-sm ring-1 ring-border lg:hidden', agentView && 'invisible')}>Back to papers</button>}
       <PaperPane
         paper={selectedPaper}
         mode={mode}
@@ -367,6 +443,16 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
         copied={copied}
         onCopyBibtex={copyBibtex}
         notesInputRef={notesInputRef}
+        agentOpen={agentView !== null}
+        chatOpen={agentView === 'chat' && chatPaper?.shortId === selectedId}
+        resumeChat={returnFrom === 'chat' && agentView === null}
+        onResumeReview={returnFrom === 'stream' && !agentView ? () => { setReturnFrom(undefined); setAgentView('stream'); } : undefined}
+        agentWorkspace={workspace}
+        onAsk={trigger => {
+          if (returnFrom === 'chat' && chatPaper) resumeChat(trigger);
+          else if (agentView === 'chat' && chatPaper?.shortId === selectedId) closeAgent();
+          else if (selectedPaper) openChat(selectedPaper, trigger);
+        }}
       />
       </div>
 
