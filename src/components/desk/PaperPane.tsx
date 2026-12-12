@@ -44,6 +44,9 @@ interface PaperPaneProps {
   onCopyBibtex: () => void;
   notesInputRef: Ref<HTMLTextAreaElement>;
   agentOpen: boolean;
+  chatOpen: boolean;
+  resumeChat: boolean;
+  onResumeReview?: () => void;
   agentWorkspace: ReactNode;
   onAsk: (trigger: HTMLButtonElement) => void;
 }
@@ -53,9 +56,9 @@ const titleComponents = { p: 'span' as const };
 const MODES: [PaneMode, string, string][] = [['overview', 'Overview', 'a'], ['paper', 'Full text', 'h'], ['pdf', 'PDF', 'p']];
 
 export default function PaperPane(props: PaperPaneProps) {
-  const { paper, mode, onModeChange, anchor, onOpenAnchor, html, htmlLoading, entry, onStatus, onToggleSection, copied, onCopyBibtex, notesInputRef, agentOpen, agentWorkspace, onAsk } = props;
+  const { paper, mode, onModeChange, anchor, onOpenAnchor, html, htmlLoading, entry, onStatus, onToggleSection, copied, onCopyBibtex, notesInputRef, agentOpen, chatOpen, resumeChat, onResumeReview, agentWorkspace, onAsk } = props;
   if (!paper) {
-    return <section className="flex min-h-0 flex-1 justify-end"><div className="flex w-full flex-col lg:w-[340px]">{agentWorkspace}</div></section>;
+    return <section className="flex min-h-0 flex-1 justify-end"><div className="flex w-full flex-col lg:w-[340px] xl:w-[380px] 2xl:w-[400px]">{agentWorkspace}</div></section>;
   }
 
   const base = paper.shortId.replace(/v\d+$/, '');
@@ -103,10 +106,16 @@ export default function PaperPane(props: PaperPaneProps) {
             })}
           </div>
 
-          <button type="button" onClick={event => onAsk(event.currentTarget)}
-            className="rounded-full bg-brand px-3 py-1.5 text-sm font-medium text-brand-foreground hover:opacity-90">
-            Ask about this paper
+          <button type="button" aria-expanded={chatOpen} onClick={event => onAsk(event.currentTarget)}
+            className={cn('rounded-full border px-3 py-1 text-sm font-medium transition-colors', chatOpen
+              ? 'border-brand bg-brand text-brand-foreground'
+              : 'border-brand/25 bg-brand/5 text-brand hover:bg-brand/10')}>
+            {resumeChat ? 'Back to chat' : 'Ask about paper'}
           </button>
+          {onResumeReview && <button type="button" onClick={onResumeReview}
+            className="rounded-full border border-border px-3 py-1 text-sm font-medium text-muted-foreground hover:text-foreground lg:hidden">
+            Back to review
+          </button>}
 
           <div className="ml-auto flex flex-wrap items-center gap-1 text-sm">
             <ActionLink href={pdfUrl(paper)} label="Open PDF" hint="o" />
@@ -120,7 +129,7 @@ export default function PaperPane(props: PaperPaneProps) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-        <div className={cn('min-w-0 shrink-0 lg:flex-1 lg:shrink', agentOpen && 'max-lg:invisible', mode === 'overview' ? 'overflow-y-auto bg-background/40' : 'min-h-[75vh] overflow-hidden bg-muted lg:min-h-0')}>
+        <div className={cn('min-w-0 shrink-0 lg:flex-1 lg:shrink', agentOpen && 'max-lg:invisible', mode === 'overview' ? 'overflow-y-auto bg-background/40' : 'overflow-hidden bg-muted max-lg:h-[75svh]')}>
           {mode === 'pdf' && (
             <iframe key={paper.shortId} src={`${pdfUrl(paper)}#view=FitH`} title={`PDF of ${paper.title}`} className="h-full w-full border-0" />
           )}
@@ -179,7 +188,7 @@ export default function PaperPane(props: PaperPaneProps) {
           )}
         </div>
 
-        <aside aria-label="Paper workspace" className="flex w-full shrink-0 flex-col border-t border-border lg:w-[340px] lg:border-t-0 lg:border-l">
+        <aside aria-label="Paper workspace" className="flex w-full shrink-0 flex-col border-t border-border lg:w-[340px] lg:border-t-0 lg:border-l xl:w-[380px] 2xl:w-[400px]">
           <div className={cn('min-h-0 lg:overflow-y-auto', agentOpen && 'hidden')}>
           <ReadingLog
             paper={paper}

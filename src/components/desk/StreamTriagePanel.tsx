@@ -1,24 +1,29 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { PaperAgentSession, classifyAgentError, type AgentTurnEvent, type StreamRecommendation } from '@/lib/agent';
 import { AGENT_PRESETS, type AgentGrantId } from '@/lib/agent/grants';
 import type { ArxivPaper } from '@/lib/arxiv';
 import { categoryColor } from '@/lib/categories';
-import AgentControls, { agentField, agentPrimary, agentSecondary, useAgentControls, type AgentConnection } from './AgentControls';
+import { cn } from '@/lib/utils';
+import AgentControls, { agentField, agentPrimary, agentSecondary, useAgentControls } from './AgentControls';
 import { agentActivity } from './agent-ui';
 
 const streamGrants = AGENT_PRESETS['stream-triage'];
 const required: readonly AgentGrantId[] = ['stream.feed'];
+const quickFocus = ['Most relevant to my stream', 'Methods & architectures', 'Benchmarks & evaluations', 'Unexpected finds'];
+const cardAction = agentSecondary + ' px-2.5 py-1 text-xs';
 
 export interface StreamTriagePanelProps {
   papers: readonly ArxivPaper[];
-  connection: AgentConnection;
+  connected: boolean;
+  setup: ReactNode;
+  header: ReactNode;
   onOpen: (paper: ArxivPaper) => void;
   onAsk: (paper: ArxivPaper) => void;
   onSave: (paper: ArxivPaper) => Promise<void> | undefined;
   isSaved: (paperId: string) => boolean;
 }
 
-export default function StreamTriagePanel({ papers, connection, onOpen, onAsk, onSave, isSaved }: StreamTriagePanelProps) {
+export default function StreamTriagePanel({ papers, connected, setup, header, onOpen, onAsk, onSave, isSaved }: StreamTriagePanelProps) {
   const settings = useAgentControls(streamGrants);
   const [focus, setFocus] = useState('');
   const [result, setResult] = useState<{ recommendations: StreamRecommendation[]; papers: readonly ArxivPaper[] }>();
@@ -32,7 +37,7 @@ export default function StreamTriagePanel({ papers, connection, onOpen, onAsk, o
 
   useEffect(() => () => active.current?.session.abort(), []);
 
-  const canReview = !busy && connection.hasKey && !connection.isLoading && Boolean(settings.modelId) && papers.length > 0;
+  const canReview = !busy && connected && Boolean(settings.modelId) && papers.length > 0;
   const review = async (event: FormEvent) => {
     event.preventDefault();
     if (!canReview) return;
@@ -47,7 +52,7 @@ export default function StreamTriagePanel({ papers, connection, onOpen, onAsk, o
     setActivity('Reviewing loaded papers…');
     try {
       const turn = await session.triageStream({ focus: focus.trim(), onEvent: (part: AgentTurnEvent) => {
-        if (part.type === 'tool_call') setActivity(agentActivity(part.toolName));
+        if (part.type === 'tool_call') setActivity(agentActivity(part.toolName, part.input));
         if (part.type === 'text_delta') setActivity('Putting recommendations together…');
       } });
       setResult({ recommendations: turn.recommendations, papers });
@@ -72,14 +77,24 @@ export default function StreamTriagePanel({ papers, connection, onOpen, onAsk, o
 
   return (
     <>
+      {header}
       <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <AgentControls settings={settings} connection={connection} busy={busy} required={required} />
-        <div className="px-4 py-4">
-          {!result ? (
-            <div className="space-y-2 text-sm leading-relaxed text-muted-foreground">
-              <p>Find papers worth opening from the latest {Math.min(papers.length, 100)} loaded in your stream.</p>
+        <div className="space-y-4 px-4 py-5 xl:px-5">
+          {setup}
+          {!result ? connected && (
+            <div className="space-y-4 text-sm leading-relaxed">
+              <div>
+                <p className="text-xs text-muted-foreground">{papers.length} {papers.length === 1 ? 'paper' : 'papers'} loaded · {settings.grants.length} {settings.grants.length === 1 ? 'grant' : 'grants'} active</p>
+                <h3 className="mt-1 text-[17px] font-semibold tracking-tight">Find your next read</h3>
+                {papers.length > 100 && <p className="text-xs text-muted-foreground">Review uses the first 100 loaded papers.</p>}
+              </div>
               {!papers.length && <p>Load some papers in the stream to start a review.</p>}
-              {settings.grants.includes('shelf.read') && <p>Papers you’ve already read are skipped.</p>}
+              {papers.length > 0 && <div aria-label="Suggested review focuses" className="flex flex-wrap gap-2">
+                {quickFocus.map(option => <button key={option} type="button" aria-pressed={focus === option} disabled={busy}
+                  className={cn(agentSecondary, 'text-xs', focus === option && 'border-brand/40 bg-note text-brand')}
+                  onClick={() => setFocus(current => current === option ? '' : option)}>{option}</button>)}
+              </div>}
+              {settings.grants.includes('shelf.read') && <p className="text-xs text-muted-foreground">Already-read papers are skipped.</p>}
             </div>
           ) : (
             <>
@@ -87,27 +102,30 @@ export default function StreamTriagePanel({ papers, connection, onOpen, onAsk, o
               {result.recommendations.length === 0 && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 No strong matches in the loaded papers. Try a different focus or load more papers in the stream.
               </p>}
-              <ul className="mt-2 divide-y divide-border border-y border-border">
+              <ul className="space-y-3">
                 {result.recommendations.map(recommendation => {
                   const paper = result.papers.find(p => p.shortId === recommendation.paperId);
                   if (!paper) return null;
                   const saved = isSaved(paper.shortId);
                   return (
-                    <li key={paper.shortId} className="space-y-2 py-3">
+                    <li key={paper.shortId} className="space-y-2.5 rounded-xl border border-border p-3.5">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className="rounded-full bg-muted px-2 py-0.5 font-medium" style={{ color: categoryColor(paper.category) }}>{paper.category}</span>
-                        <span className="rounded-full border border-border bg-note px-2 py-0.5 text-muted-foreground">{recommendation.relevance === 'high' ? 'High' : 'Medium'} relevance</span>
+                        <span className={cn('rounded-full px-2 py-0.5', recommendation.relevance === 'high' ? 'bg-brand/10 text-brand' : 'bg-note text-muted-foreground')}>
+                          {recommendation.relevance === 'high' ? 'High match' : 'Worth a look'}
+                        </span>
+                        <span className="ml-auto font-mono text-[11px] text-muted-foreground">{paper.shortId}</span>
                       </div>
-                      <h4 className="text-[16px] leading-tight font-medium">{paper.title}</h4>
+                      <h4 className="text-base leading-snug font-medium"><button type="button" className="text-left hover:text-brand hover:underline hover:underline-offset-2" onClick={() => onOpen(paper)}>{paper.title}</button></h4>
                       <p className="text-sm leading-relaxed">{recommendation.reason}</p>
                       <ul aria-label="Matched interests" className="flex flex-wrap gap-1">
-                        {recommendation.matchedSignals.map((signal, index) => <li key={index} className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{signal}</li>)}
+                        {recommendation.matchedSignals.map((signal, index) => <li key={index} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">{signal}</li>)}
                       </ul>
-                      <div className="flex flex-wrap gap-x-3 gap-y-2 pt-1 text-xs font-medium">
-                        <button type="button" className="text-brand underline underline-offset-2" onClick={() => onOpen(paper)}>Open in reader</button>
-                        <button type="button" className="underline underline-offset-2 disabled:text-muted-foreground disabled:no-underline"
-                          disabled={saved || saving !== undefined} onClick={() => void save(paper)}>{saved ? 'On shelf' : saving === paper.shortId ? 'Saving…' : 'Save to shelf'}</button>
-                        <button type="button" className="text-brand underline underline-offset-2" onClick={() => onAsk(paper)}>Ask about it</button>
+                      <div className="flex flex-wrap gap-2 border-t border-border pt-2.5">
+                        <button type="button" className={cardAction + ' text-brand'} onClick={() => onOpen(paper)}>Read</button>
+                        {saved ? <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">On shelf ✓</span>
+                          : <button type="button" className={cardAction} disabled={saving !== undefined} onClick={() => void save(paper)}>{saving === paper.shortId ? 'Saving…' : 'Save to shelf'}</button>}
+                        <button type="button" className={cardAction} onClick={() => onAsk(paper)}>Ask</button>
                       </div>
                     </li>
                   );
@@ -117,17 +135,18 @@ export default function StreamTriagePanel({ papers, connection, onOpen, onAsk, o
           )}
         </div>
       </div>
-      <form onSubmit={review} className="shrink-0 space-y-2 border-t border-border bg-surface p-4">
+      {connected && <form onSubmit={review} className="relative shrink-0 space-y-2 border-t border-border bg-surface p-4 xl:px-5">
         {busy && <p role="status" className="text-xs text-muted-foreground">{activity}</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <label htmlFor="stream-review-focus" className="block text-xs font-medium">{result ? 'Follow-up focus' : 'Focus (optional)'}</label>
+        <label htmlFor="stream-review-focus" className="sr-only">{result ? 'Follow-up focus' : 'Focus (optional)'}</label>
         <input id="stream-review-focus" value={focus} onChange={event => setFocus(event.target.value)} maxLength={500}
-          placeholder={result ? 'Narrow the review or ask for other papers…' : 'A topic or question…'} className={agentField} />
-        <div className="flex justify-end">
+          placeholder={result ? 'Narrow down, compare, or try another angle…' : 'Add an optional focus…'} className={agentField} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <AgentControls settings={settings} busy={busy} required={required} />
           {busy ? <button type="button" className={agentSecondary} onClick={() => active.current?.session.abort()}>Stop</button>
             : <button type="submit" className={agentPrimary} disabled={!canReview}>{result ? 'Review again' : 'Review stream'}</button>}
         </div>
-      </form>
+      </form>}
     </>
   );
 }

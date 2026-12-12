@@ -53,6 +53,7 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
   const [chatPaper, setChatPaper] = useState<ArxivPaper>();
   const [hasReviewed, setHasReviewed] = useState(false);
   const [citationTarget, setCitationTarget] = useState<PaperCitation>();
+  const [returnFrom, setReturnFrom] = useState<'chat' | 'stream'>();
   const agentLauncher = useRef<HTMLElement | null>(null);
 
   const { isRead, markRead, toggleRead } = useReadPapers();
@@ -263,32 +264,38 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
     return () => window.removeEventListener('keydown', onKey);
   }, [move, html, selectedId, selectedPaper, toggleRead, toggleStatus, copyBibtex, setTheme]);
 
-  const openPaper = (id: string) => { setCitationTarget(undefined); setSelectedId(id); setShowPaper(true); };
+  const openPaper = (id: string) => { setCitationTarget(undefined); setReturnFrom(undefined); setSelectedId(id); setShowPaper(true); };
   const openChat = (paper: ArxivPaper, trigger?: HTMLElement) => {
     if (trigger) agentLauncher.current = trigger;
     setChatPaper(paper);
     setAgentView('chat');
   };
   const closeAgent = () => {
+    if (agentView === 'stream' && !window.matchMedia('(min-width: 1024px)').matches) setShowPaper(false);
     setAgentView(null);
     requestAnimationFrame(() => {
       if (agentLauncher.current?.getClientRects().length) agentLauncher.current.focus();
       else document.getElementById('desk-selected-paper')?.focus();
     });
   };
-  const openFromAgent = (paperId: string) => {
+  const openFromAgent = (paperId: string, origin: 'chat' | 'stream') => {
     openPaper(paperId);
-    if (!window.matchMedia('(min-width: 1024px)').matches) setAgentView(null);
-    requestAnimationFrame(() => document.getElementById('desk-selected-paper')?.focus());
+    if (!window.matchMedia('(min-width: 1024px)').matches) {
+      setReturnFrom(origin);
+      setAgentView(null);
+      requestAnimationFrame(() => document.getElementById('desk-selected-paper')?.focus());
+    }
   };
   const jumpToCitation = (citation: PaperCitation) => {
-    openFromAgent(citation.paperId);
+    openFromAgent(citation.paperId, 'chat');
     setCitationTarget(citation);
   };
   const workspace = (chatPaper || hasReviewed) && (
     <Suspense fallback={agentView && <p role="status" className="p-5 text-sm text-muted-foreground">Opening workspace…</p>}>
       <AgentWorkspace view={agentView} chatPaper={chatPaper} streamPapers={source.kind === 'stream' ? papers : undefined} showStream={hasReviewed}
-        onClose={closeAgent} onCitation={jumpToCitation} onOpen={paper => openFromAgent(paper.shortId)}
+        paperContext={chatPaper?.shortId !== selectedId ? 'Attached paper' : htmlLoading ? 'Checking full text…' : html ? 'Full text available' : 'Abstract only'}
+        readerMatchesChat={chatPaper?.shortId === selectedId}
+        onClose={closeAgent} onCitation={jumpToCitation} onOpen={paper => openFromAgent(paper.shortId, 'stream')}
         onAsk={paper => { openPaper(paper.shortId); openChat(paper); }}
         onSave={paper => queueRecommendation(paper, shelfEntry(paper.shortId)?.status, setStatus)}
         isSaved={paperId => Boolean(shelfEntry(paperId))}
@@ -410,7 +417,7 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
       </aside>
 
       <div className={cn('min-h-0 min-w-0 flex-1 flex-col lg:flex', showPaper || agentView ? 'flex' : 'hidden')}>
-      <button type="button" onClick={() => setShowPaper(false)} className={cn('mx-3 mt-3 self-start rounded-full bg-surface px-3 py-1.5 text-sm ring-1 ring-border lg:hidden', agentView && 'invisible')}>Back to papers</button>
+      <button type="button" onClick={() => { setShowPaper(false); setReturnFrom(undefined); }} className={cn('mx-3 mt-3 self-start rounded-full bg-surface px-3 py-1.5 text-sm ring-1 ring-border lg:hidden', agentView && 'invisible')}>Back to papers</button>
       <PaperPane
         paper={selectedPaper}
         mode={mode}
@@ -426,8 +433,15 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
         onCopyBibtex={copyBibtex}
         notesInputRef={notesInputRef}
         agentOpen={agentView !== null}
+        chatOpen={agentView === 'chat' && chatPaper?.shortId === selectedId}
+        resumeChat={returnFrom === 'chat' && agentView === null}
+        onResumeReview={returnFrom === 'stream' && !agentView ? () => { setReturnFrom(undefined); setAgentView('stream'); } : undefined}
         agentWorkspace={workspace}
-        onAsk={trigger => selectedPaper && openChat(selectedPaper, trigger)}
+        onAsk={trigger => {
+          if (returnFrom === 'chat' && chatPaper) { setReturnFrom(undefined); openChat(chatPaper, trigger); }
+          else if (agentView === 'chat' && chatPaper?.shortId === selectedId) closeAgent();
+          else if (selectedPaper) openChat(selectedPaper, trigger);
+        }}
       />
       </div>
 

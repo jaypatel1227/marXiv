@@ -1,12 +1,22 @@
+import { useEffect, useState } from 'react';
 import MarkdownRenderer from '../MarkdownRenderer';
 import type { PaperCitation } from '@/lib/agent/citations';
+import { cn } from '@/lib/utils';
 import { citationSegments } from './agent-ui';
 
 type Node = { type: string; children?: Node[]; value?: string; url?: string };
+const sourceChip = 'max-w-full rounded-full border border-brand/25 bg-note px-2 py-0.5 text-left text-xs leading-tight font-medium text-brand hover:border-brand';
 
 export default function CitedAnswer({ text, citations, onCitation }: {
   text: string; citations: readonly PaperCitation[]; onCitation: (citation: PaperCitation) => void;
 }) {
+  const [active, setActive] = useState('');
+  useEffect(() => {
+    if (!active) return;
+    const timeout = window.setTimeout(() => setActive(''), 2400);
+    return () => window.clearTimeout(timeout);
+  }, [active]);
+  const jump = (citation: PaperCitation) => { setActive(citation.refId); onCitation(citation); };
   const targets = new Map(citations.map((citation, index) => ['#marxiv-source-' + index, citation]));
   const urls = new Map([...targets].map(([url, citation]) => [citation.refId, url]));
   const transform = () => (tree: Node) => {
@@ -24,14 +34,14 @@ export default function CitedAnswer({ text, citations, onCitation }: {
   };
   return (
     <>
-      <div className="break-words font-reading text-[15px] leading-relaxed [&_blockquote]:border-l [&_blockquote]:pl-3 [&_h1]:font-medium [&_h2]:font-medium [&_h3]:font-medium [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-2 [&_pre]:overflow-auto [&_ul]:list-disc [&_ul]:pl-5">
+      <div className="break-words text-sm leading-relaxed [&_blockquote]:border-l [&_blockquote]:pl-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-3 [&_pre]:overflow-auto [&_ul]:list-disc [&_ul]:pl-5">
         <MarkdownRenderer content={text} remarkPlugins={[transform]} components={{
           img: () => null,
           a: ({ href, children }) => {
             const citation = href && targets.get(href);
             return citation ? (
-              <button type="button" onClick={() => onCitation(citation)} title={citation.paperTitle + ' · ' + citation.anchorId}
-                className="mx-0.5 inline max-w-full rounded-full border border-brand/30 bg-note px-2 py-0.5 text-left align-baseline font-sans text-[11px] leading-tight font-medium text-brand hover:underline">
+              <button type="button" onClick={() => jump(citation)} title={citation.paperTitle + ' · ' + citation.anchorId}
+                className={cn(sourceChip, 'inline align-baseline', active === citation.refId && 'ring-1 ring-brand')}>
                 {children}
               </button>
             ) : <>{children}</>;
@@ -39,16 +49,12 @@ export default function CitedAnswer({ text, citations, onCitation }: {
         }} />
       </div>
       {citations.length > 0 && (
-        <details className="mt-3 border-t border-border pt-2">
-          <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Sources cited · {citations.length}</summary>
-          <ul className="mt-2 space-y-2">
-            {citations.map(citation => <li key={citation.refId} className="text-xs">
-              <button type="button" onClick={() => onCitation(citation)} className="text-left font-medium text-brand underline underline-offset-2">{citation.sectionHeading}</button>
-              <p className="mt-0.5 text-muted-foreground">{citation.paperTitle}</p>
-              <p className="mt-1 leading-relaxed">{citation.excerpt}</p>
-            </li>)}
-          </ul>
-        </details>
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+          <span className="text-xs text-muted-foreground">Sources cited</span>
+          {citations.map(citation => <button key={citation.refId} type="button" onClick={() => jump(citation)}
+            aria-label={`Open ${citation.sectionHeading} in ${citation.paperTitle}`}
+            className={cn(sourceChip, active === citation.refId && 'ring-1 ring-brand')}>{citation.sectionHeading}</button>)}
+        </div>
       )}
     </>
   );

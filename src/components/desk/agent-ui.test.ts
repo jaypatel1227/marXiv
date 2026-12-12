@@ -6,7 +6,7 @@ import type { ArxivPaper } from '@/lib/arxiv';
 import type { PaperCitation } from '@/lib/agent/citations';
 import type { ShelfStatus } from '@/lib/storage';
 import CitedAnswer from './CitedAnswer';
-import { citationSegments, queueRecommendation } from './agent-ui';
+import { agentActivity, chatAge, citationSegments, queueRecommendation } from './agent-ui';
 
 const source: PaperCitation = {
   refId: 'cite:2401.04088#S2', paperId: '2401.04088', paperTitle: 'Research paper',
@@ -22,6 +22,19 @@ test('the citation renderer only turns verified markers into source buttons', ()
   assert.ok(html.includes('Sources cited'));
   assert.ok(!html.includes('cite:2401.04088#Fake'));
   assert.ok(!html.includes('https://example.org'));
+});
+
+test('citation markers sit flush with punctuation and leave word spacing intact', () => {
+  assert.deepEqual(citationSegments(`Evidence [${source.refId}] .`, [source]), ['Evidence ', source, '.']);
+  assert.deepEqual(citationSegments(`Evidence [${source.refId}] explains why.`, [source]), ['Evidence ', source, ' explains why.']);
+});
+
+test('chat history ages and section activity are readable', () => {
+  const now = 600_000;
+  assert.equal(chatAge(now, now), 'Just now');
+  assert.equal(chatAge(300_000, now), '5 minutes ago');
+  assert.equal(agentActivity('readPaperSection', { heading: ' 2 Methods ' }), 'Reading 2 Methods…');
+  assert.equal(agentActivity('readPaperSection', { index: 2 }), 'Reading a paper section…');
 });
 
 test('saving a recommendation only queues papers that are not already on the shelf', async () => {
