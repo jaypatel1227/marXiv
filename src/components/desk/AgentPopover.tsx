@@ -28,7 +28,7 @@ export default function AgentPopover({ label, name, above, className, children }
     }}>
       <button ref={trigger} type="button" aria-expanded={open} className={className} onClick={() => setOpen(value => !value)}>{label}</button>
       {open && <div role="region" aria-label={name} className={cn('absolute inset-x-4 z-10 overflow-auto rounded-xl border border-border bg-surface p-4 shadow-lg', above
-        ? 'bottom-[calc(100%-0.25rem)] max-h-[min(64dvh,34rem)]'
+        ? 'bottom-[calc(100%-0.25rem)] z-30 max-h-[min(58dvh,30rem)]'
         : 'top-[calc(100%+0.25rem)] max-h-[min(58dvh,30rem)]')}>
         {children(close)}
       </div>}

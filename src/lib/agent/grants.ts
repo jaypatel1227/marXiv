@@ -58,3 +58,18 @@ export function describeGrants(grants: Iterable<AgentGrantId>): AgentGrant[] {
     toolNames: [...AGENT_GRANTS[id].toolNames],
   }));
 }
+
+export function summarizeSharedAccess(grants: Iterable<AgentGrantId>): string {
+  const active = new Set(grants);
+  const labels: string[] = [];
+  if (active.has('papers.attached')) labels.push('this paper');
+  if (active.has('stream.feed')) labels.push('stream');
+  else if (active.has('stream.config')) labels.push('stream rules');
+  if (active.has('shelf.read')) labels.push('shelf');
+  if (active.has('notes.read')) labels.push('notes');
+  if (active.has('sessions.read')) labels.push('chat history details');
+  if (!labels.length) return 'No extra context';
+  const summary = labels.length > 3 ? [...labels.slice(0, 2), `${labels.length - 2} more`] : labels;
+  const text = summary.join(' + ');
+  return text[0].toUpperCase() + text.slice(1);
+}

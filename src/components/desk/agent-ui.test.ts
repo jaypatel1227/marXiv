@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ArxivPaper } from '@/lib/arxiv';
 import type { PaperCitation } from '@/lib/agent/citations';
+import { summarizeSharedAccess } from '@/lib/agent/grants';
 import type { ShelfStatus } from '@/lib/storage';
 import CitedAnswer from './CitedAnswer';
 import { agentActivity, chatAge, citationSegments, queueRecommendation } from './agent-ui';
@@ -18,10 +19,29 @@ test('the citation renderer only turns verified markers into source buttons', ()
   assert.deepEqual(citationSegments('Evidence [' + source.refId + '] [cite:2401.04088#Fake].', [source]), ['Evidence ', source, '.']);
   const html = renderToStaticMarkup(createElement(CitedAnswer, { text, citations: [source], onCitation: () => {} }));
   assert.match(html, /<strong>Evidence<\/strong>/);
-  assert.equal(html.split('title="Research paper · S2"').length - 1, 1);
-  assert.ok(html.includes('Sources cited'));
+  assert.equal(html.split('title="2 Methods — Research paper — Evidence"').length - 1, 1);
+  assert.ok(!html.includes('Sources cited'));
   assert.ok(!html.includes('cite:2401.04088#Fake'));
   assert.ok(!html.includes('https://example.org'));
+});
+
+test('the fallback row only shows verified citations not rendered inline', () => {
+  const abstract: PaperCitation = { ...source, refId: 'cite:2401.04088#abstract', sectionHeading: 'Abstract', anchorId: 'abstract', source: 'abstract' };
+  const text = `[${source.refId}] and \`[${abstract.refId}]\`.`;
+  const html = renderToStaticMarkup(createElement(CitedAnswer, { text, citations: [source, abstract], onCitation: () => {} }));
+  assert.match(html, /Sources cited<button [^>]*>Abstract<\/button>/);
+  assert.equal(html.split('>2 Methods</button>').length - 1, 1);
+});
+
+test('sharing summaries name the selected context instead of counting grants', () => {
+  assert.equal(summarizeSharedAccess([]), 'No extra context');
+  assert.equal(summarizeSharedAccess(['papers.attached']), 'This paper');
+  assert.equal(summarizeSharedAccess(['notes.read', 'papers.attached']), 'This paper + notes');
+  assert.equal(summarizeSharedAccess(['papers.attached', 'shelf.read']), 'This paper + shelf');
+  assert.equal(summarizeSharedAccess(['stream.config']), 'Stream rules');
+  assert.equal(summarizeSharedAccess(['stream.config', 'stream.feed', 'shelf.read']), 'Stream + shelf');
+  assert.equal(summarizeSharedAccess(['stream.config', 'stream.feed', 'shelf.read', 'notes.read']), 'Stream + shelf + notes');
+  assert.equal(summarizeSharedAccess(['stream.feed', 'papers.attached', 'shelf.read', 'notes.read', 'sessions.read']), 'This paper + stream + 3 more');
 });
 
 test('citation markers sit flush with punctuation and leave word spacing intact', () => {

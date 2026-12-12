@@ -270,6 +270,11 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
     setChatPaper(paper);
     setAgentView('chat');
   };
+  const resumeChat = (trigger: HTMLElement) => {
+    if (!chatPaper) return;
+    setReturnFrom(undefined);
+    openChat(chatPaper, trigger);
+  };
   const closeAgent = () => {
     if (agentView === 'stream' && !window.matchMedia('(min-width: 1024px)').matches) setShowPaper(false);
     setAgentView(null);
@@ -417,7 +422,13 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
       </aside>
 
       <div className={cn('min-h-0 min-w-0 flex-1 flex-col lg:flex', showPaper || agentView ? 'flex' : 'hidden')}>
-      <button type="button" onClick={() => { setShowPaper(false); setReturnFrom(undefined); }} className={cn('mx-3 mt-3 self-start rounded-full bg-surface px-3 py-1.5 text-sm ring-1 ring-border lg:hidden', agentView && 'invisible')}>Back to papers</button>
+      {returnFrom === 'chat' && !agentView ? (
+        <div className="flex items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2 lg:hidden">
+          <button type="button" className="rounded-full border border-brand/25 bg-brand/5 px-3 py-1.5 text-sm font-medium text-brand"
+            onClick={event => resumeChat(event.currentTarget)}>Back to chat</button>
+          <span className="text-xs text-muted-foreground">Checking a citation</span>
+        </div>
+      ) : <button type="button" onClick={() => { setShowPaper(false); setReturnFrom(undefined); }} className={cn('mx-3 mt-3 self-start rounded-full bg-surface px-3 py-1.5 text-sm ring-1 ring-border lg:hidden', agentView && 'invisible')}>Back to papers</button>}
       <PaperPane
         paper={selectedPaper}
         mode={mode}
@@ -438,7 +449,7 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
         onResumeReview={returnFrom === 'stream' && !agentView ? () => { setReturnFrom(undefined); setAgentView('stream'); } : undefined}
         agentWorkspace={workspace}
         onAsk={trigger => {
-          if (returnFrom === 'chat' && chatPaper) { setReturnFrom(undefined); openChat(chatPaper, trigger); }
+          if (returnFrom === 'chat' && chatPaper) resumeChat(trigger);
           else if (agentView === 'chat' && chatPaper?.shortId === selectedId) closeAgent();
           else if (selectedPaper) openChat(selectedPaper, trigger);
         }}

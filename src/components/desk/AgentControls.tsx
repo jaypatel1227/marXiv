@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AGENT_GRANTS, describeGrants, type AgentGrantId } from '@/lib/agent/grants';
+import { AGENT_GRANTS, describeGrants, summarizeSharedAccess, type AgentGrantId } from '@/lib/agent/grants';
 import AgentPopover from './AgentPopover';
 
 const models = [
@@ -32,7 +32,7 @@ export default function AgentControls({ settings, busy, required }: AgentControl
   const { grants, setGrants, selection, setSelection, customModel, setCustomModel } = settings;
   return (
     <AgentPopover above name="Access and model" className="rounded-full border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-      label={<>{settings.modelLabel} · {grants.length} {grants.length === 1 ? 'grant' : 'grants'} <span aria-hidden>▾</span></>}>
+      label={<>{settings.modelLabel} · {summarizeSharedAccess(grants)} <span aria-hidden>▾</span></>}>
       {close => <>
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-medium">Access &amp; model</h3>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { PaperAgentSession, classifyAgentError, type AgentTurnEvent, type StreamRecommendation } from '@/lib/agent';
-import { AGENT_PRESETS, type AgentGrantId } from '@/lib/agent/grants';
+import { AGENT_PRESETS, summarizeSharedAccess, type AgentGrantId } from '@/lib/agent/grants';
 import type { ArxivPaper } from '@/lib/arxiv';
 import { categoryColor } from '@/lib/categories';
 import { cn } from '@/lib/utils';
@@ -84,7 +84,7 @@ export default function StreamTriagePanel({ papers, connected, setup, header, on
           {!result ? connected && (
             <div className="space-y-4 text-sm leading-relaxed">
               <div>
-                <p className="text-xs text-muted-foreground">{papers.length} {papers.length === 1 ? 'paper' : 'papers'} loaded · {settings.grants.length} {settings.grants.length === 1 ? 'grant' : 'grants'} active</p>
+                <p className="text-xs text-muted-foreground">{papers.length} {papers.length === 1 ? 'paper' : 'papers'} loaded · Sharing: {summarizeSharedAccess(settings.grants)}</p>
                 <h3 className="mt-1 text-[17px] font-semibold tracking-tight">Find your next read</h3>
                 {papers.length > 100 && <p className="text-xs text-muted-foreground">Review uses the first 100 loaded papers.</p>}
               </div>

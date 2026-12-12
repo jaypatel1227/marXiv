@@ -28,17 +28,23 @@ export default function AgentWorkspace({ view, chatPaper, paperContext, readerMa
   }, [view, chatPaper?.shortId]);
 
   const header = (kind: 'chat' | 'stream', actions?: ReactNode) => (
-    <header className="relative z-20 flex min-h-12 shrink-0 items-center justify-between gap-1 border-b border-border px-4">
-      <h2 id={kind + '-workspace-title'} data-inactive={view === kind ? undefined : true} tabIndex={-1} className="text-sm font-semibold tracking-tight">
-        {kind === 'chat' ? 'Paper chat' : 'Stream review'}
-      </h2>
-      <div className="flex items-center">
-        {actions}
-        <button type="button" onClick={onClose} className={headerAction}>
-          <span className="hidden lg:inline">Close</span>
-          <span className="lg:hidden">{kind === 'chat' ? 'Back to paper' : 'Back to stream'}</span>
-        </button>
+    <header className="relative z-20 shrink-0 border-b border-border px-4">
+      <div className="flex min-h-12 items-center justify-between gap-1">
+        <h2 id={kind + '-workspace-title'} data-inactive={view === kind ? undefined : true} tabIndex={-1} className="text-sm font-semibold tracking-tight">
+          {kind === 'chat' ? 'Paper chat' : 'Stream review'}
+        </h2>
+        <div className="flex items-center">
+          {actions}
+          <button type="button" onClick={onClose} className={headerAction}>
+            <span className="hidden lg:inline">Close</span>
+            <span className="lg:hidden">{kind === 'chat' ? 'Back to paper' : 'Back to stream'}</span>
+          </button>
+        </div>
       </div>
+      {kind === 'chat' && chatPaper && <div className="flex items-baseline gap-2 pb-3 text-xs">
+        <p className="min-w-0 flex-1 truncate font-medium" title={chatPaper.title}>{chatPaper.title}</p>
+        <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{chatPaper.shortId}</span>
+      </div>}
     </header>
   );
   const setup = (kind: 'chat' | 'stream') => connected ? null : isLoading

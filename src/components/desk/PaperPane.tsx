@@ -109,7 +109,7 @@ export default function PaperPane(props: PaperPaneProps) {
           <button type="button" aria-expanded={chatOpen} onClick={event => onAsk(event.currentTarget)}
             className={cn('rounded-full border px-3 py-1 text-sm font-medium transition-colors', chatOpen
               ? 'border-brand bg-brand text-brand-foreground'
-              : 'border-brand/25 bg-brand/5 text-brand hover:bg-brand/10')}>
+              : 'border-brand/25 bg-brand/5 text-brand hover:bg-brand/10', resumeChat && 'max-lg:hidden')}>
             {resumeChat ? 'Back to chat' : 'Ask about paper'}
           </button>
           {onResumeReview && <button type="button" onClick={onResumeReview}
