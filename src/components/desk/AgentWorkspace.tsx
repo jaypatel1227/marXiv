@@ -24,8 +24,26 @@ export default function AgentWorkspace({ view, chatPaper, paperContext, readerMa
   const { isLoading, apiCredentials, setApiCredentials } = useStorage();
   const connected = !isLoading && apiCredentials.some(credential => credential.provider === 'openrouter' && Boolean(credential.key.trim()));
   useEffect(() => {
-    if (view) surface.current?.querySelector<HTMLElement>('h2:not([data-inactive])')?.focus();
+    if (view) surface.current?.querySelector<HTMLElement>('h2:not([data-inactive])')?.focus({ preventScroll: true });
   }, [view, chatPaper?.shortId]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const element = surface.current;
+    if (!view || !viewport || !element) return;
+    const update = () => {
+      const unzoomed = viewport.scale === 1;
+      element.style.setProperty('--agent-viewport-top', `${unzoomed ? viewport.offsetTop : 0}px`);
+      element.style.setProperty('--agent-viewport-height', unzoomed ? `${viewport.height}px` : '100dvh');
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, [view]);
 
   const header = (kind: 'chat' | 'stream', actions?: ReactNode) => (
     <header className="relative z-20 shrink-0 border-b border-border px-4">
@@ -58,7 +76,7 @@ export default function AgentWorkspace({ view, chatPaper, paperContext, readerMa
       onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); onClose(); }
         if (event.key !== 'Tab' || window.matchMedia('(min-width: 1024px)').matches) return;
-        const items = [...event.currentTarget.querySelectorAll<HTMLElement>('button, a[href], summary, input, select, textarea')]
+        const items = [...event.currentTarget.querySelectorAll<HTMLElement>('button, a[href], summary, input, select, textarea, [tabindex="0"]')]
           .filter(item => item.getClientRects().length && !item.matches(':disabled'));
         const first = items[0];
         const last = items.at(-1);
@@ -70,7 +88,7 @@ export default function AgentWorkspace({ view, chatPaper, paperContext, readerMa
           first?.focus();
         }
       }}
-      className={cn('min-h-0 min-w-0 flex-1 flex-col bg-surface font-sans max-lg:fixed max-lg:inset-0 max-lg:z-40', view && 'flex')}>
+      className={cn('min-h-0 min-w-0 flex-1 flex-col bg-surface font-sans max-lg:fixed max-lg:inset-x-0 max-lg:top-[var(--agent-viewport-top,0px)] max-lg:z-40 max-lg:h-[var(--agent-viewport-height,100dvh)] max-lg:overflow-hidden max-lg:overscroll-none max-lg:[padding:env(safe-area-inset-top)_env(safe-area-inset-right)_env(safe-area-inset-bottom)_env(safe-area-inset-left)]', view && 'flex')}>
       {chatPaper && <div className={cn('min-h-0 flex-1 flex-col', view === 'chat' ? 'flex' : 'hidden')}>
         <PaperAgentPanel key={chatPaper.shortId} paper={chatPaper} paperContext={paperContext} readerMatchesChat={readerMatchesChat} streamPapers={streamPapers ?? empty}
           connected={connected} setup={setup('chat')} header={actions => header('chat', actions)} onCitation={onCitation} />

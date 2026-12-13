@@ -279,8 +279,8 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
     if (agentView === 'stream' && !window.matchMedia('(min-width: 1024px)').matches) setShowPaper(false);
     setAgentView(null);
     requestAnimationFrame(() => {
-      if (agentLauncher.current?.getClientRects().length) agentLauncher.current.focus();
-      else document.getElementById('desk-selected-paper')?.focus();
+      if (agentLauncher.current?.getClientRects().length) agentLauncher.current.focus({ preventScroll: true });
+      else document.getElementById('desk-selected-paper')?.focus({ preventScroll: true });
     });
   };
   const openFromAgent = (paperId: string, origin: 'chat' | 'stream') => {
@@ -288,7 +288,7 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
     if (!window.matchMedia('(min-width: 1024px)').matches) {
       setReturnFrom(origin);
       setAgentView(null);
-      requestAnimationFrame(() => document.getElementById('desk-selected-paper')?.focus());
+      requestAnimationFrame(() => document.getElementById('desk-selected-paper')?.focus({ preventScroll: true }));
     }
   };
   const jumpToCitation = (citation: PaperCitation) => {
@@ -336,7 +336,7 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
           )}
         </div>
 
-        <div ref={listRef} role="listbox" aria-label="Papers" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-3">
+        <div ref={listRef} role="listbox" aria-label="Papers" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-3 pb-3">
           {tab === 'stream' && (
             <>
               {streamRows.map((paper, i) => {
@@ -411,7 +411,7 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
 
         <button
           onClick={() => setShowHelp(true)}
-          className="flex shrink-0 items-center gap-3 border-t border-border px-4 py-2 text-[11px] text-muted-foreground hover:text-foreground"
+          className="hidden shrink-0 items-center gap-3 border-t border-border px-4 py-2 text-[11px] text-muted-foreground hover:text-foreground lg:flex"
         >
           <span className="flex items-center gap-1"><Kbd>j</Kbd><Kbd>k</Kbd> move</span>
           <span className="flex items-center gap-1"><Kbd>r</Kbd> read</span>
@@ -422,11 +422,14 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
       </aside>
 
       <div className={cn('min-h-0 min-w-0 flex-1 flex-col lg:flex', showPaper || agentView ? 'flex' : 'hidden')}>
-      {returnFrom === 'chat' && !agentView ? (
-        <div className="flex items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2 lg:hidden">
+      {returnFrom && !agentView ? (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2 lg:hidden">
           <button type="button" className="rounded-full border border-brand/25 bg-brand/5 px-3 py-1.5 text-sm font-medium text-brand"
-            onClick={event => resumeChat(event.currentTarget)}>Back to chat</button>
-          <span className="text-xs text-muted-foreground">Checking a citation</span>
+            onClick={event => {
+              if (returnFrom === 'chat') resumeChat(event.currentTarget);
+              else { setReturnFrom(undefined); setAgentView('stream'); }
+            }}>{returnFrom === 'chat' ? 'Back to chat' : 'Back to review'}</button>
+          {returnFrom === 'chat' && <span className="text-xs text-muted-foreground">Checking a citation</span>}
         </div>
       ) : <button type="button" onClick={() => { setShowPaper(false); setReturnFrom(undefined); }} className={cn('mx-3 mt-3 self-start rounded-full bg-surface px-3 py-1.5 text-sm ring-1 ring-border lg:hidden', agentView && 'invisible')}>Back to papers</button>}
       <PaperPane
@@ -446,7 +449,6 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
         agentOpen={agentView !== null}
         chatOpen={agentView === 'chat' && chatPaper?.shortId === selectedId}
         resumeChat={returnFrom === 'chat' && agentView === null}
-        onResumeReview={returnFrom === 'stream' && !agentView ? () => { setReturnFrom(undefined); setAgentView('stream'); } : undefined}
         agentWorkspace={workspace}
         onAsk={trigger => {
           if (returnFrom === 'chat' && chatPaper) resumeChat(trigger);

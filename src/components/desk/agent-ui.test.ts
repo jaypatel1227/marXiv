@@ -7,7 +7,13 @@ import type { PaperCitation } from '@/lib/agent/citations';
 import { summarizeSharedAccess } from '@/lib/agent/grants';
 import type { ShelfStatus } from '@/lib/storage';
 import CitedAnswer from './CitedAnswer';
-import { agentActivity, chatAge, citationSegments, queueRecommendation } from './agent-ui';
+import { agentActivity, chatAge, citationSegments, isNearTranscriptEnd, queueRecommendation } from './agent-ui';
+
+test('streaming follows the end of chat but respects a reader who scrolled back', () => {
+  const viewport = { clientHeight: 400, scrollHeight: 1200 };
+  assert.equal(isNearTranscriptEnd({ ...viewport, scrollTop: 790 }), true);
+  assert.equal(isNearTranscriptEnd({ ...viewport, scrollTop: 550 }), false);
+});
 
 const source: PaperCitation = {
   refId: 'cite:2401.04088#S2', paperId: '2401.04088', paperTitle: 'Research paper',

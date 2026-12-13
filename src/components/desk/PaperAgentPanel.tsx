@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { IndexedDBAgentSessionStore, PaperAgentSession, classifyAgentError, type AgentSessionSnapshot, type AgentTurnEvent, type PaperCitation } from '@/lib/agent';
 import { AGENT_PRESETS } from '@/lib/agent/grants';
 import type { ArxivPaper } from '@/lib/arxiv';
-import { agentActivity, chatAge, citationSegments } from './agent-ui';
+import { agentActivity, chatAge, citationSegments, isNearTranscriptEnd } from './agent-ui';
 import AgentControls, { agentField, agentPrimary, agentSecondary, headerAction, useAgentControls } from './AgentControls';
 import AgentPopover from './AgentPopover';
 import CitedAnswer from './CitedAnswer';
@@ -40,6 +40,12 @@ export default function PaperAgentPanel({ paper, paperContext, readerMatchesChat
   const active = useRef<{ session: PaperAgentSession; modelId: string } | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const follow = useRef(false);
+
+  useLayoutEffect(() => {
+    const transcript = scroll.current;
+    if (follow.current && transcript?.clientHeight) transcript.scrollTop = transcript.scrollHeight;
+  }, [snapshot, question, partial, busy, activity]);
 
   useEffect(() => {
     let current = true;
@@ -55,6 +61,8 @@ export default function PaperAgentPanel({ paper, paperContext, readerMatchesChat
 
   const select = (chat?: AgentSessionSnapshot) => {
     active.current = null;
+    follow.current = false;
+    if (scroll.current) scroll.current.scrollTop = 0;
     setSnapshot(chat);
     setDraft('');
     setError('');
@@ -87,6 +95,7 @@ export default function PaperAgentPanel({ paper, paperContext, readerMatchesChat
       };
     }
     const { session } = active.current;
+    follow.current = true;
     session.setGrants(settings.grants);
     session.setStreamPapers(streamPapers);
     setDraft('');
@@ -95,16 +104,11 @@ export default function PaperAgentPanel({ paper, paperContext, readerMatchesChat
     setActivity('Waiting for a response…');
     setError('');
     setBusy(true);
-    let follow = true;
-    const moveToEnd = () => requestAnimationFrame(() => { if (follow && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; });
-    moveToEnd();
     try {
       const options = { onEvent: (event: AgentTurnEvent) => {
-        if (scroll.current) follow = scroll.current.scrollHeight - scroll.current.scrollTop - scroll.current.clientHeight < 140;
         if (event.type === 'tool_call') { setActivity(agentActivity(event.toolName, event.input)); setPartial(''); }
         if (event.type === 'tool_result') setActivity('Waiting for a response…');
         if (event.type === 'text_delta') { setPartial(value => value + event.text); setActivity('Writing response…'); }
-        moveToEnd();
       } };
       await session.ask(prompt, options);
       const updated = session.toSnapshot();
@@ -124,7 +128,6 @@ export default function PaperAgentPanel({ paper, paperContext, readerMatchesChat
       setQuestion('');
       setPartial('');
       setBusy(false);
-      moveToEnd();
     }
   };
   const submit = (event: FormEvent) => { event.preventDefault(); void send(draft); };
@@ -146,7 +149,7 @@ export default function PaperAgentPanel({ paper, paperContext, readerMatchesChat
                 </> : <>
                   <button type="button" aria-current={snapshot?.id === chat.id ? 'true' : undefined}
                     className="min-w-0 flex-1 text-left text-sm leading-tight hover:text-brand aria-current:text-brand" disabled={busy || loading}
-                    onClick={() => { select(chat); close(); if (scroll.current) scroll.current.scrollTop = 0; }}>
+                    onClick={() => { select(chat); close(); }}>
                     <span className="line-clamp-2">{chat.messages[0]?.content || 'Untitled chat'}</span>
                     <span className="mt-1 block text-xs text-muted-foreground">{chatAge(chat.updatedAt)}</span>
                   </button>
@@ -157,7 +160,10 @@ export default function PaperAgentPanel({ paper, paperContext, readerMatchesChat
           </>}
         </AgentPopover>}
       </>)}
-      <div ref={scroll} className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 xl:px-5">
+      <div ref={scroll} onScroll={event => {
+        const transcript = event.currentTarget;
+        if (transcript.clientHeight) follow.current = isNearTranscriptEnd(transcript);
+      }} className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 xl:px-5">
         {storageError && <p role="status" className="text-xs text-muted-foreground">{storageError}</p>}
         {setup}
         {connected && !snapshot?.messages.length && !busy && !loading && (

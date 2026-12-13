@@ -33,7 +33,9 @@ export default function StreamTriagePanel({ papers, connected, setup, header, on
   const [saving, setSaving] = useState<string>();
   const active = useRef<{ session: PaperAgentSession; modelId: string } | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (result && scroll.current) scroll.current.scrollTop = 0;
+  }, [result]);
 
   useEffect(() => () => active.current?.session.abort(), []);
 
@@ -57,9 +59,6 @@ export default function StreamTriagePanel({ papers, connected, setup, header, on
       } });
       setResult({ recommendations: turn.recommendations, papers });
       setFocus('');
-      requestAnimationFrame(() => {
-        if (resultsHeading.current && scroll.current?.clientHeight) resultsHeading.current.scrollIntoView({ block: 'nearest' });
-      });
     } catch (cause) {
       const failure = classifyAgentError(cause);
       if (failure.code !== 'aborted') setError(failure.message);
@@ -98,7 +97,7 @@ export default function StreamTriagePanel({ papers, connected, setup, header, on
             </div>
           ) : (
             <>
-              <h3 ref={resultsHeading} className="text-sm font-medium">Recommendations</h3>
+              <h3 className="text-sm font-medium">Recommendations</h3>
               {result.recommendations.length === 0 && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 No strong matches in the loaded papers. Try a different focus or load more papers in the stream.
               </p>}

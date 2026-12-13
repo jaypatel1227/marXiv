@@ -10,7 +10,7 @@ const models = [
 
 export const agentPrimary = 'rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90 disabled:opacity-45';
 export const agentSecondary = 'rounded-full border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted disabled:opacity-45';
-export const agentField = 'w-full rounded-lg border border-input bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground';
+export const agentField = 'w-full rounded-lg border border-input bg-surface px-3 py-2 text-base text-foreground placeholder:text-muted-foreground lg:text-sm';
 export const headerAction = 'shrink-0 rounded-full px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-45';
 
 export function useAgentControls(defaultGrants: readonly AgentGrantId[]) {

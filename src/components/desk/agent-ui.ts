@@ -4,6 +4,10 @@ import type { ShelfStatus } from '@/lib/storage';
 
 export type AgentView = 'chat' | 'stream' | null;
 
+export function isNearTranscriptEnd({ clientHeight, scrollHeight, scrollTop }: Pick<HTMLElement, 'clientHeight' | 'scrollHeight' | 'scrollTop'>) {
+  return scrollHeight - scrollTop - clientHeight < 80;
+}
+
 export function queueRecommendation(
   paper: ArxivPaper, current: ShelfStatus | undefined, save: (paper: ArxivPaper, status: ShelfStatus) => Promise<void>,
 ): Promise<void> | undefined {
