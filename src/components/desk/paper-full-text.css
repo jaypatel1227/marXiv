@@ -42,15 +42,17 @@
 .paper-full-text ul { list-style: disc; }
 .paper-full-text ol { list-style: decimal; }
 
-.paper-full-text :where(.arxiv-wide, .arxiv-inline-math) {
+.paper-full-text :where(.arxiv-wide, .arxiv-inline-math[data-wide]) {
   max-inline-size: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
   overscroll-behavior-x: contain;
   overflow-wrap: normal;
 }
 
 .paper-full-text .arxiv-inline-math {
   display: inline-block;
+  max-inline-size: 100%;
   vertical-align: middle;
 }
 

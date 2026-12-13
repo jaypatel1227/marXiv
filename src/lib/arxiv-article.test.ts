@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { articleAnchor, articleUrl } from './arxiv-article';
 
@@ -18,4 +19,14 @@ test('article URLs cannot run scripts or load third-party images', () => {
   }
   assert.equal(articleUrl('java\nscript:alert(1)', base, 'link'), undefined);
   assert.equal(articleUrl('#bad%fragment', base, 'link'), undefined);
+});
+
+test('article CSS only scrolls wide content, and only horizontally', async () => {
+  const css = await readFile(new URL('../components/desk/paper-full-text.css', import.meta.url), 'utf8');
+  const wide = css.match(/:where\(\.arxiv-wide,\s*\.arxiv-inline-math\[data-wide\]\)\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(wide, /overflow-x:\s*auto\s*;/);
+  assert.match(wide, /overflow-y:\s*hidden\s*;/);
+  const inline = css.match(/\.arxiv-inline-math\s*\{([^}]*)\}/)?.[1];
+  assert.ok(inline);
+  assert.doesNotMatch(inline, /\boverflow(?:-[xy])?\s*:/);
 });

@@ -71,7 +71,22 @@ export default function PaperPane(props: PaperPaneProps) {
     pane.scrollTop = target ? pane.scrollTop + target.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12 : 0;
   };
   useLayoutEffect(() => {
-    if (paperView && fullText.current) fullText.current.replaceChildren(paperView.createArticle());
+    const element = fullText.current;
+    if (!paperView || !element) return;
+    element.replaceChildren(paperView.createArticle());
+    const inlineMath = [...element.querySelectorAll('.arxiv-inline-math')];
+    if (!inlineMath.length) return;
+    const update = () => {
+      const wide = inlineMath.map(math => math.scrollWidth > math.clientWidth);
+      inlineMath.forEach((math, index) => math.toggleAttribute('data-wide', wide[index]));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    for (const math of inlineMath) {
+      observer.observe(math);
+      if (math.firstElementChild) observer.observe(math.firstElementChild);
+    }
+    return () => observer.disconnect();
   }, [paperView]);
   useLayoutEffect(() => {
     scrollTo(paperView && anchor ? articleAnchor(anchor.id) : undefined);
