@@ -43,7 +43,7 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
   const [failed, setFailed] = useState(false);
   const [selectedId, setSelectedId] = useState(initialSelectedId);
   const [mode, setMode] = useState<PaneMode>('overview');
-  const [anchor, setAnchor] = useState<string>();
+  const [anchor, setAnchor] = useState<{ id: string }>();
   const [unseenOnly, setUnseenOnly] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [annotated, setAnnotated] = useState<PaperNote[]>([]);
@@ -210,7 +210,7 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
 
   const openAnchor = useCallback((id: string) => {
     if (!html) return;
-    setAnchor(id);
+    setAnchor({ id });
     setMode('paper');
   }, [html]);
 
@@ -311,7 +311,7 @@ export default function ReadingDesk({ source, query, initialSelectedId }: Readin
   const readingCount = Object.values(shelf).filter((e) => e.status === 'reading').length;
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 min-w-0 flex-1">
       <aside className={cn('w-full shrink-0 flex-col lg:flex lg:w-[400px]', showPaper || agentView ? 'hidden' : 'flex')}>
         <div className="px-4 pt-4 pb-3">
           <DeskHeader source={source} readingCount={readingCount} />

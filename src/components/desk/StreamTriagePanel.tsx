@@ -139,7 +139,7 @@ export default function StreamTriagePanel({ papers, connected, setup, header, on
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <label htmlFor="stream-review-focus" className="sr-only">{result ? 'Follow-up focus' : 'Focus (optional)'}</label>
         <input id="stream-review-focus" value={focus} onChange={event => setFocus(event.target.value)} maxLength={500}
-          placeholder={result ? 'Narrow down, compare, or try another angle…' : 'Add an optional focus…'} className={agentField} />
+          placeholder={result ? 'Follow up or change focus…' : 'Add an optional focus…'} className={agentField} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <AgentControls settings={settings} busy={busy} required={required} />
           {busy ? <button type="button" className={agentSecondary} onClick={() => active.current?.session.abort()}>Stop</button>

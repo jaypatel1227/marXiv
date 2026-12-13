@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import type { ArxivPaper, PaperHtml, PaperSection } from '@/lib/arxiv';
+import { articleAnchor } from '@/lib/arxiv-article';
 import type { ShelfEntry, ShelfStatus } from '@/lib/storage';
 import { CATEGORY_MAP, categoryColor } from '@/lib/categories';
 import { cn, formatAuthors, formatDate } from '@/lib/utils';
 import MarkdownRenderer from '../MarkdownRenderer';
 import DeskNotes from './DeskNotes';
 import ReadingLog from './ReadingLog';
+import './paper-full-text.css';
 
 export type PaneMode = 'overview' | 'paper' | 'pdf';
 
@@ -33,7 +35,7 @@ interface PaperPaneProps {
   paper?: ArxivPaper;
   mode: PaneMode;
   onModeChange: (mode: PaneMode) => void;
-  anchor?: string;
+  anchor?: { id: string };
   onOpenAnchor: (anchor: string) => void;
   html: PaperHtml | null;
   htmlLoading: boolean;
@@ -57,17 +59,23 @@ const MODES: [PaneMode, string, string][] = [['overview', 'Overview', 'a'], ['pa
 export default function PaperPane(props: PaperPaneProps) {
   const { paper, mode, onModeChange, anchor, onOpenAnchor, html, htmlLoading, entry, onStatus, onToggleSection, copied, onCopyBibtex, notesInputRef, agentOpen, chatOpen, resumeChat, agentWorkspace, onAsk } = props;
   const reader = useRef<HTMLElement>(null);
-  const frame = useRef<HTMLIFrameElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const fullText = useRef<HTMLDivElement>(null);
   const notes = useRef<HTMLDivElement>(null);
   const readerPaperId = paper?.shortId;
-  const htmlUrl = mode === 'paper' ? html?.url : undefined;
+  const paperView = mode === 'paper' ? html : null;
+  const scrollTo = (id?: string) => {
+    const pane = window.matchMedia('(min-width: 1024px)').matches ? content.current : reader.current;
+    if (!pane) return;
+    const target = id ? fullText.current?.querySelector(`#${CSS.escape(id)}`) : null;
+    pane.scrollTop = target ? pane.scrollTop + target.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12 : 0;
+  };
   useLayoutEffect(() => {
-    const pane = reader.current;
-    if (!pane || window.matchMedia('(min-width: 1024px)').matches) return;
-    pane.scrollTop = mode === 'paper' && anchor && frame.current
-      ? pane.scrollTop + frame.current.getBoundingClientRect().top - pane.getBoundingClientRect().top
-      : 0;
-  }, [readerPaperId, mode, anchor, htmlUrl]);
+    if (paperView && fullText.current) fullText.current.replaceChildren(paperView.createArticle());
+  }, [paperView]);
+  useLayoutEffect(() => {
+    scrollTo(paperView && anchor ? articleAnchor(anchor.id) : undefined);
+  }, [readerPaperId, mode, anchor, paperView]);
 
   if (!paper) {
     return <section className="flex min-h-0 flex-1 justify-end"><div className="flex w-full flex-col lg:w-[340px] xl:w-[380px] 2xl:w-[400px]">{agentWorkspace}</div></section>;
@@ -77,7 +85,6 @@ export default function PaperPane(props: PaperPaneProps) {
   const version = paper.shortId.match(/v(\d+)$/)?.[1];
   const revised = paper.updated && paper.updated.slice(0, 10) !== paper.published.slice(0, 10);
   const color = categoryColor(paper.category);
-  const paperView = mode === 'paper' && html ? html : null;
 
   return (
     <section ref={reader} aria-label="Selected paper" className="m-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-3xl bg-surface ring-1 ring-border lg:ml-0 lg:overflow-hidden">
@@ -137,14 +144,21 @@ export default function PaperPane(props: PaperPaneProps) {
       </header>
 
       <div className="contents lg:flex lg:min-h-0 lg:flex-1 lg:overflow-hidden">
-        <div className={cn('min-w-0 shrink-0 lg:flex-1 lg:shrink', mode === 'overview' ? 'bg-background/40 lg:overflow-y-auto'
+        <div ref={content} className={cn('min-w-0 shrink-0 lg:flex-1 lg:shrink', mode !== 'pdf' ? 'bg-background/40 lg:overflow-y-auto'
           : 'overflow-hidden bg-muted max-lg:h-[max(14rem,calc(100dvh-10.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-lg:px-2')}>
           {mode === 'pdf' && (
             <iframe key={paper.shortId} src={`${pdfUrl(paper)}#view=FitH`} title={`PDF of ${paper.title}`} className="h-full w-full border-0" />
           )}
-          {paperView && (
-            <iframe ref={frame} key={paper.shortId} src={anchor ? `${paperView.url}#${anchor}` : paperView.url} title={`Full text of ${paper.title}`} className="h-full w-full border-0 bg-white" />
-          )}
+          {paperView && <div ref={fullText} aria-label="Full text" className="paper-full-text mx-auto max-w-[78ch] px-5 py-6 font-reading sm:px-8 sm:py-8"
+            onClick={event => {
+              if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+              const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
+              const id = link?.getAttribute('href')?.slice(1);
+              if (id && fullText.current?.querySelector(`#${CSS.escape(id)}`)) {
+                event.preventDefault();
+                scrollTo(id);
+              }
+            }} />}
           {(mode === 'overview' || (mode === 'paper' && !html)) && (
             <article className="mx-auto max-w-[72ch] px-8 py-8">
               <h2 className="text-sm font-medium text-muted-foreground">Abstract</h2>

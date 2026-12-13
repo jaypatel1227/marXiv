@@ -1,3 +1,5 @@
+import { articleUrl, createArxivArticle } from './arxiv-article';
+
 const API_URL = 'https://export.arxiv.org/api/query';
 
 export function normalizeArxivId(paperId: string): string | null {
@@ -7,8 +9,15 @@ export function normalizeArxivId(paperId: string): string | null {
 
 export async function fetchArxivHtml(
   paperId: string,
-  { signal, fetchImpl }: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
+  options?: { signal?: AbortSignal; fetchImpl?: typeof fetch },
 ): Promise<string | null> {
+  return (await fetchArxivDocument(paperId, options))?.text ?? null;
+}
+
+async function fetchArxivDocument(
+  paperId: string,
+  { signal, fetchImpl }: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
+) {
   signal?.throwIfAborted();
   const id = normalizeArxivId(paperId);
   if (!id) return null;
@@ -21,7 +30,7 @@ export async function fetchArxivHtml(
   if (!response.ok || !/^text\/html\s*(?:;|$)/i.test(response.headers.get('content-type') ?? '')) return null;
   const html = await response.text();
   signal?.throwIfAborted();
-  return html;
+  return { text: html, url: response.url || `https://arxiv.org/html/${id}` };
 }
 
 export interface ArxivPaper {
@@ -248,6 +257,7 @@ export interface PaperFigure {
 
 export interface PaperHtml {
   url: string;
+  createArticle: () => HTMLElement;
   sections: PaperSection[];
   figures: PaperFigure[];
   tableCount: number;
@@ -270,11 +280,14 @@ export function getPaperHtml(shortId: string): Promise<PaperHtml | null> {
 }
 
 async function fetchPaperHtml(shortId: string): Promise<PaperHtml | null> {
-  const res = await fetch(`https://arxiv.org/html/${encodeURIComponent(shortId)}`);
-  if (!res.ok) return null;
-  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-  if (!doc.querySelector('article.ltx_document')) return null;
-  const base = res.url;
+  const response = await fetchArxivDocument(shortId);
+  if (!response) return null;
+  const template = document.createElement('template');
+  template.innerHTML = response.text;
+  const doc = template.content;
+  const article = doc.querySelector<HTMLElement>('article.ltx_document');
+  if (!article) return null;
+  const base = response.url;
   const clean = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 
   const sections = [...doc.querySelectorAll<HTMLElement>('article.ltx_document > section.ltx_section')].flatMap((section) => {
@@ -290,13 +303,13 @@ async function fetchPaperHtml(shortId: string): Promise<PaperHtml | null> {
     .flatMap((figure) => {
       // Some LaTeXML output puts the graphic just before a caption-only <figure>.
       const img = figure.querySelector('img') ?? figure.previousElementSibling?.querySelector('img');
-      const src = img?.getAttribute('src');
+      const src = articleUrl(img?.getAttribute('src') ?? '', base, 'image');
       if (!figure.id || !src) return [];
       const caption = figure.querySelector(':scope > figcaption');
       const label = clean(caption?.querySelector('.ltx_tag')?.textContent).replace(/:$/, '');
       const text = clean(caption?.textContent).replace(/^[^:]*:\s*/, '');
-      return [{ id: figure.id, label: label || 'Figure', src: new URL(src, base).href, caption: text }];
+      return [{ id: figure.id, label: label || 'Figure', src, caption: text }];
     });
 
-  return { url: base, sections, figures, tableCount: doc.querySelectorAll('figure.ltx_table').length };
+  return { url: base, createArticle: () => createArxivArticle(article, base), sections, figures, tableCount: doc.querySelectorAll('figure.ltx_table').length };
 }
