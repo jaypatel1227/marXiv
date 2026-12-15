@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import ReactMarkdown, { type Components, type Options } from 'react-markdown';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 
 interface MarkdownRendererProps {
   content: string;
   components?: Components;
+  remarkPlugins?: NonNullable<Options['remarkPlugins']>;
 }
 
 const preprocessLaTeX = (content: string) => {
@@ -22,12 +23,12 @@ const preprocessLaTeX = (content: string) => {
   });
 };
 
-export default function MarkdownRenderer({ content, components }: MarkdownRendererProps) {
+export default function MarkdownRenderer({ content, components, remarkPlugins = [] }: MarkdownRendererProps) {
   const processedContent = useMemo(() => preprocessLaTeX(content), [content]);
 
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkMath]}
+      remarkPlugins={[remarkMath, ...remarkPlugins]}
       rehypePlugins={[rehypeKatex]}
       components={components}
     >

@@ -1,0 +1,80 @@
+.paper-full-text {
+  min-inline-size: 0;
+  color: var(--foreground);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.paper-full-text :where(section, .ltx_p, li) {
+  max-inline-size: 100%;
+}
+
+.paper-full-text :where(.ltx_p, ul, ol, dl, figure, blockquote, .arxiv-wide) {
+  margin-block: 0.85em;
+}
+
+.paper-full-text :where(section + section) {
+  margin-block-start: 2rem;
+}
+
+.paper-full-text :where(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1em 0.4em;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.paper-full-text h1 { font-size: 1.5em; }
+.paper-full-text h2 { font-size: 1.28em; }
+.paper-full-text h3 { font-size: 1.13em; }
+
+.paper-full-text :where(.ltx_title .ltx_tag, .ltx_bib_key) {
+  margin-inline-end: 0.45em;
+}
+
+.paper-full-text a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+}
+
+.paper-full-text :where(ol, ul) { padding-inline-start: 1.5em; }
+.paper-full-text ul { list-style: disc; }
+.paper-full-text ol { list-style: decimal; }
+
+.paper-full-text :where(.arxiv-wide, .arxiv-inline-math[data-wide]) {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  overflow-wrap: normal;
+}
+
+.paper-full-text .arxiv-inline-math {
+  display: inline-block;
+  max-inline-size: 100%;
+  vertical-align: middle;
+}
+
+.paper-full-text :where(.arxiv-wide > table, .arxiv-wide > pre, .arxiv-wide > .ltx_equationgroup) {
+  inline-size: max-content;
+}
+
+.paper-full-text table {
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+
+.paper-full-text :where(th, td) {
+  padding: 0.15em 0.38em;
+  text-align: start;
+}
+
+.paper-full-text :where(th, td).ltx_align_right { text-align: right; }
+.paper-full-text :where(th, td).ltx_align_center { text-align: center; }
+.paper-full-text :where(th.ltx_border_t, td.ltx_border_t) { border-top: 1px solid var(--border); }
+.paper-full-text :where(th.ltx_border_b, td.ltx_border_b) { border-bottom: 1px solid var(--border); }
+
+.paper-full-text pre { white-space: pre; }
+.paper-full-text img { max-inline-size: 100%; block-size: auto; }
+.paper-full-text figcaption { font-size: 0.9em; color: var(--muted-foreground); }

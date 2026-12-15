@@ -22,11 +22,11 @@ const initialQuery = pathname === '/search' ? Astro.url.searchParams.get('q') ??
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" class={fullBleed && 'overflow-hidden overscroll-none'}>
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="description" content={description} />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="viewport" content={fullBleed ? 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content' : 'width=device-width, initial-scale=1'} />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<meta name="generator" content={Astro.generator} />
 		<title>{title}</title>
@@ -45,7 +45,7 @@ const initialQuery = pathname === '/search' ? Astro.url.searchParams.get('q') ??
 			})();
 		</script>
 	</head>
-	<body class={fullBleed ? 'h-screen flex flex-col overflow-hidden' : 'min-h-screen flex flex-col'}>
+	<body class={fullBleed ? 'flex h-dvh flex-col overflow-hidden [padding:env(safe-area-inset-top)_env(safe-area-inset-right)_env(safe-area-inset-bottom)_env(safe-area-inset-left)]' : 'flex min-h-dvh flex-col'}>
 		<header class="shrink-0 border-b border-border bg-surface">
 			<div class="flex h-12 items-center gap-3 px-3 sm:gap-6 sm:px-4">
 				<a href="/" class="text-lg font-medium tracking-[-0.02em]">
